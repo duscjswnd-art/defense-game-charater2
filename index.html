@@ -1,0 +1,3908 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>초원 활주로 - v21 사거리/투사체 가시성 수정</title>
+    <style>
+    :root{
+      --bg1:#e7f2d4;
+      --bg2:#cfe3ac;
+      --panel:#fffaf0;
+      --panel-soft:#fffdf7;
+      --ink:#273026;
+      --muted:#68735f;
+      --gold:#f0bf3f;
+      --danger:#d9594c;
+      --success:#50b86d;
+      --blue:#4b7bec;
+      --teal:#3aa4bd;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      min-height:100vh;
+      padding:14px;
+      font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(circle at 18% 14%, rgba(255,255,255,.45), transparent 24%),
+        radial-gradient(circle at 86% 18%, rgba(255,255,255,.30), transparent 22%),
+        linear-gradient(180deg,var(--bg1),var(--bg2));
+    }
+    #app{
+      width:min(1520px, calc(100vw - 28px));
+      margin:0 auto;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    #topbar{
+      width:100%;
+      display:grid;
+      grid-template-columns:1fr auto;
+      gap:12px;
+      align-items:stretch;
+      background:#26313f;
+      border-radius:18px;
+      padding:10px;
+      box-shadow:0 12px 30px rgba(31,45,28,.22);
+    }
+    .stats{
+      display:grid;
+      grid-template-columns:repeat(6,minmax(88px,1fr));
+      gap:8px;
+      min-width:0;
+    }
+    .stat{
+      background:#3a4759;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:13px;
+      padding:8px 10px;
+      color:white;
+      min-width:0;
+    }
+    .stat .label{
+      display:block;
+      font-size:10px;
+      letter-spacing:.12em;
+      font-weight:900;
+      opacity:.72;
+    }
+    .stat .value{
+      display:block;
+      margin-top:4px;
+      font-size:20px;
+      font-weight:950;
+      line-height:1;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .controls{ display:flex; gap:8px; align-items:center; }
+    button{
+      border:0;
+      border-radius:12px;
+      padding:11px 14px;
+      touch-action:manipulation;
+      font-weight:950;
+      cursor:pointer;
+      transition:transform .12s ease, filter .12s ease, opacity .12s ease;
+      font-family:inherit;
+    }
+    button:hover:not(:disabled){ transform:translateY(-1px); filter:brightness(1.04); }
+    button:active:not(:disabled){ transform:translateY(1px); }
+    button:disabled{ opacity:.45; cursor:default; }
+    #pauseBtn,#speedBtn{ background:#526579; color:white; }
+    #restartBtn{ background:#c95c50; color:white; }
+
+    /* 새 UI 핵심 구조: 게임 + 오른쪽 업그레이드 패널을 같은 줄에 고정 */
+    #battleLayout{
+      width:100%;
+      display:grid;
+      grid-template-columns:minmax(0, 1fr) 300px;
+      gap:12px;
+      align-items:stretch;
+    }
+    #gameShell{
+      min-width:0;
+      position:relative;
+      background:rgba(255,255,255,.34);
+      border:1px solid rgba(255,255,255,.55);
+      border-radius:22px;
+      padding:12px;
+      box-shadow:0 18px 42px rgba(52,74,41,.18);
+    }
+    canvas{
+      display:block;
+      width:100%;
+      height:auto;
+      background:#d8e9b9;
+      border-radius:16px;
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);
+    }
+    #selectedPanel{
+      background:white;
+      border:2px solid rgba(75,123,236,.22);
+      border-radius:20px;
+      padding:14px;
+      min-height:100%;
+      max-height:calc(100vh - 112px);
+      overflow-y:auto;
+      box-shadow:0 14px 30px rgba(80,64,32,.12);
+      align-self:stretch;
+    }
+    #selectedPanel::-webkit-scrollbar{ width:9px; }
+    #selectedPanel::-webkit-scrollbar-track{ background:rgba(0,0,0,.05); border-radius:999px; }
+    #selectedPanel::-webkit-scrollbar-thumb{ background:rgba(75,123,236,.35); border-radius:999px; }
+    .selectedTitle{ font-size:17px; font-weight:950; margin-bottom:10px; line-height:1.35; }
+    .selectedDesc{ color:var(--muted); font-size:13px; line-height:1.5; }
+    .selectedStats{
+      display:grid;
+      grid-template-columns:1fr;
+      gap:7px;
+      margin:10px 0;
+    }
+    .selectedStats div{
+      background:#eef4ff;
+      border-radius:11px;
+      padding:9px 10px;
+      font-size:12px;
+      color:#5f6d86;
+    }
+    .selectedStats strong{ display:block; margin-top:2px; color:#243148; font-size:16px; }
+    .actionRow{ display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+    .actionRow button{ width:100%; padding:12px 10px; }
+    #upgradeBtn{ background:#4b7bec; color:white; }
+    #promoteBtn{ background:#aa3fe0; color:white; box-shadow:0 8px 18px rgba(170,63,224,.22); }
+    #sellBtn{ background:#b47a42; color:white; }
+    .jobPill{
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      border-radius:999px;
+      padding:4px 8px;
+      background:#f4ecd9;
+      color:#705a38;
+      font-size:12px;
+      font-weight:900;
+      margin-left:6px;
+    }
+
+    #damageBoard{
+      margin-top:14px;
+      padding-top:12px;
+      border-top:1px solid rgba(71,58,39,.18);
+    }
+    .boardTitle{
+      font-size:13px;
+      font-weight:950;
+      margin-bottom:2px;
+      color:#3b2f1f;
+    }
+    .boardHint{
+      font-size:10px;
+      font-weight:800;
+      color:#7b6c57;
+      margin-bottom:8px;
+    }
+    #damageGrid{
+      display:grid;
+      grid-template-columns:repeat(3, 1fr);
+      gap:6px;
+    }
+    .damageCell{
+      position:relative;
+      overflow:hidden;
+      background:#f5efe2;
+      border-radius:8px;
+      padding:5px 6px;
+      font-size:11px;
+      min-height:28px;
+      border:1px solid rgba(71,58,39,.08);
+      min-width:0;
+    }
+    .damageCell.topDamage{
+      border-color:rgba(82,46,145,.65);
+      box-shadow:inset 0 0 0 1px rgba(82,46,145,.28);
+    }
+    .damageCell.noCharacter{ opacity:.38; }
+    .damageCell.zeroDamage.hasCharacter{ opacity:.75; }
+    .damageBar{
+      position:absolute;
+      left:0;
+      top:0;
+      bottom:0;
+      width:0%;
+      background:rgba(82,46,145,.34);
+      transition:width .18s ease;
+      z-index:0;
+    }
+    .damageCell.topDamage .damageBar{ background:rgba(82,46,145,.48); }
+    .damageCellContent{
+      position:relative;
+      z-index:1;
+      display:grid;
+      grid-template-columns:auto auto 1fr;
+      align-items:center;
+      gap:4px;
+      min-width:0;
+    }
+    .damageSlot{ font-weight:950; color:#3d2c19; }
+    .damageRank{ font-size:10px; color:#4f347d; font-weight:950; opacity:.78; }
+    .damageValue{
+      text-align:right;
+      font-variant-numeric:tabular-nums;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+      color:#253347;
+      font-weight:900;
+    }
+    .maxNotice{
+      margin-top:8px;
+      padding:9px 10px;
+      border-radius:12px;
+      background:#fff5dd;
+      border:1px solid rgba(240,191,63,.32);
+      color:#7b5d16;
+      font-size:12px;
+      font-weight:900;
+      line-height:1.45;
+    }
+
+    /* 하단은 상점 전용. 업그레이드 패널을 절대 포함하지 않음 */
+    #shopPanel{
+      background:rgba(255,250,240,.96);
+      border:1px solid rgba(137,116,81,.18);
+      border-radius:22px;
+      padding:14px 16px;
+      box-shadow:0 15px 32px rgba(52,74,41,.12);
+    }
+    .shopHeader{
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:12px;
+      margin-bottom:10px;
+    }
+    .shopHeader h2{ margin:0; font-size:22px; font-weight:950; }
+    .shopHeader p{ margin:0; color:var(--muted); line-height:1.45; font-size:13px; }
+    #shopLayout{
+      display:grid;
+      grid-template-columns:repeat(auto-fit, minmax(230px, 1fr));
+      gap:10px;
+      align-items:stretch;
+    }
+    .shopCard{
+      background:white;
+      border:2px solid rgba(240,191,63,.35);
+      border-radius:18px;
+      padding:12px;
+      box-shadow:0 8px 18px rgba(80,64,32,.08);
+      min-width:0;
+      display:flex;
+      flex-direction:column;
+      justify-content:space-between;
+    }
+    .shopCard.selected{ border-color:var(--gold); background:#fff9e7; }
+    .shopHead{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .shopName{ font-size:16px; font-weight:950; }
+    .cost{ color:#af7b00; font-weight:950; }
+    .micro{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:6px;
+      margin-top:10px;
+    }
+    .micro div{
+      background:#f8f1e4;
+      border-radius:11px;
+      padding:7px 8px;
+      font-size:12px;
+      color:var(--muted);
+    }
+    .micro strong{ display:block; margin-top:2px; color:var(--ink); font-size:14px; }
+    #selectArcherBtn,#selectClericBtn,#selectBomberBtn{
+      width:100%;
+      margin-top:10px;
+      background:#4b7bec;
+      color:white;
+      padding:10px 12px;
+    }
+    #selectClericBtn{ background:#3aa4bd; }
+    #selectBomberBtn{ background:#c77728; }
+    #autoWaveBox{
+      padding:12px;
+      border-radius:16px;
+      background:#ecf7ee;
+      color:#2d6d45;
+      font-size:12px;
+      font-weight:900;
+      line-height:1.45;
+      border:1px solid rgba(80,184,109,.25);
+    }
+    #hintBox{
+      padding:12px;
+      border-radius:16px;
+      background:#f4ecd9;
+      border:1px dashed rgba(120,92,54,.3);
+      font-size:12px;
+      color:#6f624f;
+      line-height:1.55;
+    }
+
+
+    #adminPanel{
+      background:rgba(38,49,63,.92);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:18px;
+      padding:10px 14px;
+      color:#e9eef5;
+      box-shadow:0 10px 24px rgba(31,45,28,.16);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      font-size:12px;
+      line-height:1.45;
+    }
+    #adminPanel strong{ color:#ffffff; font-size:13px; }
+    #adminPanel .adminHint{ color:rgba(233,238,245,.72); font-weight:800; }
+    #adminSpeed5Btn{
+      flex:0 0 auto;
+      background:#6b7280;
+      color:white;
+      padding:9px 12px;
+      border-radius:11px;
+    }
+    #adminSpeed5Btn.active{
+      background:#aa3fe0;
+      box-shadow:0 8px 18px rgba(170,63,224,.28);
+    }
+
+    #message{
+      position:absolute;
+      left:50%;
+      top:50%;
+      transform:translate(-50%,-50%);
+      background:rgba(22,26,24,.86);
+      color:white;
+      padding:18px 26px;
+      border-radius:18px;
+      font-size:28px;
+      font-weight:950;
+      text-align:center;
+      display:none;
+      pointer-events:none;
+      box-shadow:0 18px 40px rgba(0,0,0,.25);
+      white-space:pre-line;
+    }
+    #waveBanner{
+      position:absolute;
+      left:50%;
+      top:26px;
+      transform:translateX(-50%);
+      color:white;
+      background:rgba(38,49,63,.86);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:999px;
+      padding:10px 18px;
+      font-size:15px;
+      letter-spacing:.08em;
+      font-weight:950;
+      opacity:0;
+      transition:opacity .24s ease, transform .24s ease;
+      pointer-events:none;
+    }
+    #waveBanner.show{ opacity:1; transform:translateX(-50%) translateY(5px); }
+
+    #promotionOverlay{
+      position:absolute;
+      inset:12px;
+      z-index:10;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background:rgba(18,22,28,.68);
+      border-radius:16px;
+      backdrop-filter:blur(4px);
+      padding:24px;
+    }
+    #promotionOverlay.show{ display:flex; }
+    .promotionBox{
+      width:min(980px,100%);
+      background:rgba(255,250,240,.97);
+      border:1px solid rgba(255,255,255,.4);
+      border-radius:26px;
+      padding:22px;
+      box-shadow:0 25px 70px rgba(0,0,0,.34);
+      color:#273026;
+    }
+    .promotionHeader{ text-align:center; margin-bottom:18px; }
+    .promotionHeader h2{ margin:0 0 6px; font-size:30px; font-weight:950; }
+    .promotionHeader p{ margin:0; color:var(--muted); font-size:14px; }
+    .promotionCards{
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:16px;
+    }
+    .promotionCard{
+      background:white;
+      border:2px solid rgba(80,64,32,.10);
+      border-radius:22px;
+      padding:18px;
+      min-height:340px;
+      display:flex;
+      flex-direction:column;
+      justify-content:space-between;
+      box-shadow:0 12px 26px rgba(80,64,32,.12);
+      transition:transform .12s ease, border-color .12s ease, box-shadow .12s ease;
+    }
+    .promotionCard:hover{ transform:translateY(-5px); box-shadow:0 18px 32px rgba(80,64,32,.18); }
+    .promotionCard.sharp{ border-color:rgba(45,58,111,.35); }
+    .promotionCard.rapid{ border-color:rgba(61,143,82,.35); }
+    .promotionCard.mark{ border-color:rgba(155,47,63,.35); }
+    .promotionCard.heavy{ border-color:rgba(92,64,44,.35); }
+    .promotionCard.fire{ border-color:rgba(214,88,34,.35); }
+    .promotionCard.engineer{ border-color:rgba(189,142,35,.35); }
+    .promotionCard.healer{ border-color:rgba(126,207,255,.38); }
+    .promotionCard.support{ border-color:rgba(177,140,255,.38); }
+    .promotionCard.fallen{ border-color:rgba(139,30,63,.38); }
+    .promoIcon{ font-size:38px; margin-bottom:8px; }
+    .promotionCard h3{ margin:0; font-size:24px; font-weight:950; }
+    .promoTag{ margin:6px 0 12px; font-size:12px; font-weight:950; color:#7b5d16; }
+    .promotionCard p{ margin:0 0 10px; color:#5f6b5b; font-size:13px; line-height:1.55; }
+    .promoStats{ list-style:none; margin:0; padding:0; display:grid; gap:5px; }
+    .promoStats li{ font-size:12px; font-weight:900; color:#364331; background:#f6f0e4; border-radius:10px; padding:7px 9px; }
+    .choosePromoBtn{ width:100%; margin-top:14px; color:white; }
+    .promotionCard.sharp .choosePromoBtn{ background:#2d3a6f; }
+    .promotionCard.rapid .choosePromoBtn{ background:#3d8f52; }
+    .promotionCard.mark .choosePromoBtn{ background:#9b2f3f; }
+    .promotionCard.heavy .choosePromoBtn{ background:#5c402c; }
+    .promotionCard.fire .choosePromoBtn{ background:#d65822; }
+    .promotionCard.engineer .choosePromoBtn{ background:#bd8e23; }
+    .promotionCard.healer .choosePromoBtn{ background:#4ca8dc; }
+    .promotionCard.support .choosePromoBtn{ background:#8c65d4; }
+    .promotionCard.fallen .choosePromoBtn{ background:#8b1e3f; }
+
+    @media (max-width: 1120px){
+      #battleLayout{
+        grid-template-columns:1fr;
+      }
+      #selectedPanel{
+        min-height:220px;
+        max-height:none;
+      }
+      .selectedStats{ grid-template-columns:repeat(4,minmax(0,1fr)); }
+    }
+    @media (max-width:820px){
+      #topbar{ grid-template-columns:1fr; }
+      .stats{ grid-template-columns:repeat(3,minmax(90px,1fr)); }
+      .controls{ justify-content:stretch; }
+      .controls button{ flex:1; }
+      .promotionCards{ grid-template-columns:1fr; }
+      .shopHeader{ align-items:flex-start; flex-direction:column; }
+    }
+    @media (max-width:680px){
+      body{ padding:8px; }
+      #app{ width:calc(100vw - 16px); }
+      .stats{ grid-template-columns:repeat(2,minmax(90px,1fr)); }
+      .selectedStats{ grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="stats">
+        <div class="stat"><span class="label">MAP</span><span class="value">초원 활주로</span></div>
+        <div class="stat"><span class="label">WAVE</span><span class="value" id="waveText">1</span></div>
+        <div class="stat"><span class="label">LIFE</span><span class="value" id="lifeText">10</span></div>
+        <div class="stat"><span class="label">GOLD</span><span class="value" id="goldText">150</span></div>
+        <div class="stat"><span class="label">KILL</span><span class="value" id="killText">0</span></div>
+        <div class="stat"><span class="label">FIELD</span><span class="value" id="fieldText">0</span></div>
+      </div>
+      <div class="controls">
+        <button id="pauseBtn">일시정지</button>
+        <button id="speedBtn">2배속: OFF</button>
+        <button id="restartBtn">재시작</button>
+      </div>
+    </header>
+
+    <main id="battleLayout">
+      <section id="gameShell">
+        <canvas id="game" width="1200" height="720"></canvas>
+        <div id="waveBanner">WAVE 1</div>
+        <div id="message"></div>
+        <div id="promotionOverlay">
+          <div class="promotionBox">
+            <div class="promotionHeader">
+              <h2>1차 전직 선택</h2>
+              <p id="promotionSubtitle">이 캐릭터가 앞으로 어떤 역할을 맡을지 선택하세요. 선택하는 동안 전투는 일시정지됩니다.</p>
+            </div>
+            <div class="promotionCards" id="promotionCards"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside id="selectedPanel">
+        <div class="selectedInfo">
+          <div class="selectedTitle">선택된 캐릭터 없음</div>
+          <div class="selectedDesc">상점에서 캐릭터를 고른 뒤 빈 슬롯을 누르거나, 배치된 캐릭터를 클릭하세요.</div>
+        </div>
+        <div id="damageBoard">
+          <div class="boardTitle">웨이브 딜량</div>
+          <div class="boardHint">새 웨이브 시작 시 초기화</div>
+          <div id="damageGrid"></div>
+        </div>
+      </aside>
+    </main>
+
+    <section id="shopPanel">
+      <div class="shopHeader">
+        <div>
+          <h2>상점</h2>
+          <p>배치할 캐릭터를 고른 뒤 빈 슬롯을 클릭하세요.</p>
+        </div>
+      </div>
+      <div id="shopLayout">
+        <div class="shopCard selected" id="archerCard" data-build="archer">
+          <div>
+            <div class="shopHead">
+              <span class="shopName">🏹 견습 궁수</span>
+              <span class="cost">50G</span>
+            </div>
+            <div class="micro">
+              <div>HP<strong>100</strong></div>
+              <div>공격력<strong>18</strong></div>
+              <div>공속<strong>1.35/s</strong></div>
+              <div>사거리<strong>285</strong></div>
+            </div>
+          </div>
+          <button id="selectArcherBtn">견습 궁수 선택됨</button>
+        </div>
+        <div class="shopCard" id="clericCard" data-build="cleric">
+          <div>
+            <div class="shopHead">
+              <span class="shopName">✙ 견습 성직자</span>
+              <span class="cost">80G</span>
+            </div>
+            <div class="micro">
+              <div>HP<strong>90</strong></div>
+              <div>회복량<strong>14</strong></div>
+              <div>회복속도<strong>0.80/s</strong></div>
+              <div>사거리<strong>240</strong></div>
+            </div>
+          </div>
+          <button id="selectClericBtn">견습 성직자 선택</button>
+        </div>
+
+        <div class="shopCard" id="bomberCard" data-build="bomber">
+          <div>
+            <div class="shopHead">
+              <span class="shopName">💣 견습 폭탄병</span>
+              <span class="cost">120G</span>
+            </div>
+            <div class="micro">
+              <div>HP<strong>115</strong></div>
+              <div>공격력<strong>22</strong></div>
+              <div>공속<strong>0.65/s</strong></div>
+              <div>폭발<strong>48</strong></div>
+            </div>
+          </div>
+          <button id="selectBomberBtn">견습 폭탄병 선택</button>
+        </div>
+        <div class="shopCard" id="captainCard" data-build="captain">
+          <div>
+            <div class="shopHead">
+              <span class="shopName">⚑ 용병대장</span>
+              <span class="cost">140G</span>
+            </div>
+            <div class="micro">
+              <div>HP<strong>130</strong></div>
+              <div>소환수<strong>1</strong></div>
+              <div>용병 HP<strong>55</strong></div>
+              <div>재소환<strong>4.8s</strong></div>
+            </div>
+          </div>
+          <button id="selectCaptainBtn">용병대장 선택</button>
+        </div>
+        <div class="shopCard" id="mageCard" data-build="mage">
+          <div>
+            <div class="shopHead">
+              <span class="shopName">✦ 견습 마법사</span>
+              <span class="cost">100G</span>
+            </div>
+            <div class="micro">
+              <div>HP<strong>90</strong></div>
+              <div>공격력<strong>22</strong></div>
+              <div>공속<strong>0.95/s</strong></div>
+              <div>사거리<strong>260</strong></div>
+            </div>
+          </div>
+          <button id="selectMageBtn">견습 마법사 선택</button>
+        </div>
+        <div id="autoWaveBox">웨이브는 준비 시간이 지나면 자동으로 시작됩니다.</div>
+        <div id="hintBox">
+          <strong>조작</strong><br>
+          상점 카드 클릭: 배치할 캐릭터 선택 / 빈 슬롯 클릭: 선택 캐릭터 배치<br>
+          배치된 캐릭터 클릭: 오른쪽 패널에서 강화·전직·판매<br>
+          아처/폭탄병/성직자/용병대장/마법사 Lv.5는 1차 전직을 선택할 수 있습니다.
+        </div>
+      </div>
+    </section>
+
+    <section id="adminPanel">
+      <div>
+        <strong>관리자 테스트 모드</strong>
+        <span id="adminSpeed5Text">5배속 OFF</span><br>
+        <span class="adminHint">출시용 UI가 아니라 웨이브 테스트 시간을 줄이기 위한 임시 기능입니다.</span>
+      </div>
+      <button id="adminSpeed5Btn">5배속 전환</button>
+    </section>
+  </div>
+
+  <script>
+    'use strict';
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const ui = {
+      wave: document.getElementById('waveText'),
+      life: document.getElementById('lifeText'),
+      gold: document.getElementById('goldText'),
+      kill: document.getElementById('killText'),
+      field: document.getElementById('fieldText'),
+      pauseBtn: document.getElementById('pauseBtn'),
+      speedBtn: document.getElementById('speedBtn'),
+      adminSpeed5Btn: document.getElementById('adminSpeed5Btn'),
+      adminSpeed5Text: document.getElementById('adminSpeed5Text'),
+      restartBtn: document.getElementById('restartBtn'),
+      message: document.getElementById('message'),
+      banner: document.getElementById('waveBanner'),
+      selectedPanel: document.getElementById('selectedPanel'),
+      promotionOverlay: document.getElementById('promotionOverlay'),
+      promotionCards: document.getElementById('promotionCards'),
+      promotionSubtitle: document.getElementById('promotionSubtitle'),
+    };
+
+    const GAME = {
+      width: 1200,
+      height: 720,
+      road: { y: 360, top: 250, bottom: 470, startX: -90, endX: 1280 },
+      initialLives: 10,
+      initialGold: 150,
+      maxWave: null,
+      slotRadius: 24,
+    };
+
+    const characterTypes = {
+      archer: {
+        id: 'archer',
+        name: '견습 궁수',
+        role: 'damage',
+        cost: 50,
+        levels: [
+          { level: 1, maxHp: 100, damage: 18, attackRate: 1.35, range: 285 },
+          { level: 2, maxHp: 115, damage: 24, attackRate: 1.45, range: 290 },
+          { level: 3, maxHp: 130, damage: 31, attackRate: 1.55, range: 295 },
+          { level: 4, maxHp: 145, damage: 39, attackRate: 1.65, range: 300 },
+          { level: 5, maxHp: 160, damage: 50, attackRate: 1.80, range: 305 },
+        ],
+        upgradeCosts: [70, 120, 190, 290],
+        projectileSpeed: 520,
+      },
+      cleric: {
+        id: 'cleric',
+        name: '견습 성직자',
+        role: 'healer',
+        cost: 80,
+        levels: [
+          { level: 1, maxHp: 90,  healAmount: 14, healRate: 0.80, range: 240 },
+          { level: 2, maxHp: 105, healAmount: 18, healRate: 0.85, range: 255 },
+          { level: 3, maxHp: 120, healAmount: 23, healRate: 0.90, range: 270 },
+          { level: 4, maxHp: 140, healAmount: 29, healRate: 0.95, range: 285 },
+          { level: 5, maxHp: 160, healAmount: 36, healRate: 1.05, range: 305 },
+        ],
+        upgradeCosts: [90, 150, 230, 340],
+        projectileSpeed: 420,
+      },
+      bomber: {
+        id: 'bomber',
+        name: '견습 폭탄병',
+        role: 'damage',
+        attackType: 'bomb',
+        cost: 120,
+        levels: [
+          { level: 1, maxHp: 115, damage: 15, attackRate: 0.42, range: 225, aoeRadius: 48, projectileSpeed: 350 },
+          { level: 2, maxHp: 130, damage: 20, attackRate: 0.45, range: 230, aoeRadius: 52, projectileSpeed: 355 },
+          { level: 3, maxHp: 145, damage: 26, attackRate: 0.48, range: 235, aoeRadius: 56, projectileSpeed: 360 },
+          { level: 4, maxHp: 165, damage: 33, attackRate: 0.51, range: 240, aoeRadius: 60, projectileSpeed: 365 },
+          { level: 5, maxHp: 185, damage: 43, attackRate: 0.55, range: 245, aoeRadius: 66, projectileSpeed: 370 },
+        ],
+        upgradeCosts: [130, 210, 320, 470],
+        projectileSpeed: 360,
+      },
+      mage: {
+        id: 'mage',
+        name: '견습 마법사',
+        role: 'damage',
+        attackType: 'magic',
+        cost: 100,
+        levels: [
+          { level: 1, maxHp: 90, damage: 22, attackRate: 0.95, range: 260, projectileSpeed: 430 },
+          { level: 2, maxHp: 105, damage: 29, attackRate: 1.00, range: 265, projectileSpeed: 440 },
+          { level: 3, maxHp: 120, damage: 37, attackRate: 1.05, range: 270, projectileSpeed: 450 },
+          { level: 4, maxHp: 138, damage: 46, attackRate: 1.10, range: 275, projectileSpeed: 460 },
+          { level: 5, maxHp: 155, damage: 58, attackRate: 1.15, range: 280, projectileSpeed: 470 },
+        ],
+        upgradeCosts: [110, 180, 280, 420],
+        projectileSpeed: 430,
+      },
+      captain: {
+        id: 'captain',
+        name: '용병대장',
+        role: 'summoner',
+        cost: 140,
+        levels: [
+          { level: 1, maxHp: 130, maxSummons: 1, summonHp: 85, summonDamage: 7, summonAttackRate: 0.75, summonMoveSpeed: 72, summonCooldown: 4.8, summonAggroRange: 180, engageSlowFactor: 0.18, range: 260 },
+          { level: 2, maxHp: 145, maxSummons: 1, summonHp: 105, summonDamage: 9, summonAttackRate: 0.78, summonMoveSpeed: 74, summonCooldown: 4.5, summonAggroRange: 180, engageSlowFactor: 0.18, range: 265 },
+          { level: 3, maxHp: 160, maxSummons: 2, summonHp: 120, summonDamage: 10, summonAttackRate: 0.80, summonMoveSpeed: 76, summonCooldown: 4.2, summonAggroRange: 180, engageSlowFactor: 0.18, range: 270 },
+          { level: 4, maxHp: 180, maxSummons: 2, summonHp: 145, summonDamage: 12, summonAttackRate: 0.84, summonMoveSpeed: 78, summonCooldown: 3.9, summonAggroRange: 180, engageSlowFactor: 0.18, range: 275 },
+          { level: 5, maxHp: 205, maxSummons: 3, summonHp: 170, summonDamage: 14, summonAttackRate: 0.88, summonMoveSpeed: 80, summonCooldown: 3.6, summonAggroRange: 180, engageSlowFactor: 0.18, range: 280 },
+        ],
+        upgradeCosts: [150, 240, 360, 520],
+      }
+    };
+
+    const archerPromotions = {
+      sharpshooter: {
+        id: 'sharpshooter', name: '명사수', maxHp: 180, damage: 95, attackRate: 0.72, range: 430,
+        projectileSpeed: 620, targetRule: 'frontMostInRange', color: '#2d3a6f', label: '단일 고화력'
+      },
+      rapid_archer: {
+        id: 'rapid_archer', name: '속사 궁수', maxHp: 165, damage: 28, attackRate: 3.2, range: 320,
+        projectileSpeed: 560, targetRule: 'frontMostInRange', color: '#3d8f52', label: '빠른 연사'
+      },
+      mark_archer: {
+        id: 'mark_archer', name: '표식 사수', maxHp: 170, damage: 38, attackRate: 1.55, range: 370,
+        projectileSpeed: 580, targetRule: 'unmarkedThenFrontMost', markDuration: 8, markDamageAmp: 0.15,
+        color: '#9b2f3f', label: '표식 지원'
+      }
+    };
+
+
+    const bomberPromotions = {
+      heavy_bomber: {
+        id: 'heavy_bomber', name: '중포병', role: 'damage', attackType: 'bomb', maxHp: 220,
+        damage: 67, attackRate: 0.32, range: 265, aoeRadius: 92, projectileSpeed: 315,
+        targetRule: 'densestEnemyInRange', color: '#5c402c', label: '초대형 폭발'
+      },
+      fire_bomber: {
+        id: 'fire_bomber', name: '소이탄병', role: 'damage', attackType: 'fireBomb', maxHp: 195,
+        damage: 0, attackRate: 0.36, range: 250, aoeRadius: 62, projectileSpeed: 345,
+        fireZoneRadius: 78, fireZoneDps: 12, fireZoneDuration: 4.5,
+        targetRule: 'densestEnemyInRange', color: '#d65822', label: '화염지대'
+      },
+      engineer: {
+        id: 'engineer', name: '공병', role: 'installer', attackType: 'mine', maxHp: 205,
+        range: 285, mineDamage: 68, installRate: 0.1, mineRadius: 46, triggerRadius: 20,
+        mineDuration: Infinity, maxMines: Infinity, color: '#bd8e23', label: '지뢰 설치'
+      }
+    };
+
+    const clericPromotions = {
+      healer: {
+        id: 'healer', name: '치유사', role: 'healer', maxHp: 190,
+        healAmount: 58, healRate: 1.15, range: 345, projectileSpeed: 480,
+        targetRule: 'lowestHpRatioAlly', color: '#7ecfff', label: '순수 회복'
+      },
+      support_priest: {
+        id: 'support_priest', name: '지원가', role: 'support', maxHp: 180,
+        healAmount: 24, healRate: 0.65, range: 325, buffDamageAmp: 0.14, buffRateAmp: 0.10,
+        projectileSpeed: 440, targetRule: 'lowestHpRatioAlly', color: '#b18cff', label: '범위 오라'
+      },
+      fallen_priest: {
+        id: 'fallen_priest', name: '타락사제', role: 'sacrificer', maxHp: 200,
+        damage: 135, attackRate: 0.82, range: 335, projectileSpeed: 500,
+        sacrificeAmount: 12, sacrificeRange: 260, targetRule: 'frontMostInRange',
+        color: '#8b1e3f', label: '제물 공격'
+      }
+    };
+
+    const captainPromotions = {
+      elite_commander: {
+        id: 'elite_commander', name: '정예 지휘관', role: 'summoner', maxHp: 230,
+        maxSummons: 2, summonName: '정예 용병', summonHp: 360, summonDamage: 26,
+        summonAttackRate: 0.78, summonMoveSpeed: 76, summonCooldown: 6.0,
+        summonAggroRange: 190, engageSlowFactor: 0.12, range: 295,
+        summonStyle: 'elite', color: '#5267a8', label: '소수 정예'
+      },
+      rabble_leader: {
+        id: 'rabble_leader', name: '오합지졸', role: 'summoner', maxHp: 210,
+        maxSummons: 7, summonName: '오합지졸 병사', summonHp: 60, summonDamage: 5,
+        summonAttackRate: 0.65, summonMoveSpeed: 84, summonCooldown: 1.6,
+        summonAggroRange: 175, engageSlowFactor: 0.28, range: 285,
+        summonStyle: 'rabble', color: '#7b6a3a', label: '다수 소환'
+      },
+      rotation_commander: {
+        id: 'rotation_commander', name: '순환 지휘관', role: 'summoner', maxHp: 220,
+        maxSummons: 4, summonName: '순환 병사', summonHp: 150, summonDamage: 11,
+        summonAttackRate: 0.78, summonMoveSpeed: 86, summonCooldown: 1.0,
+        summonAggroRange: 185, engageSlowFactor: 0.20, range: 300,
+        summonStyle: 'rotation', color: '#3d8f8d', label: '빠른 보충'
+      }
+    };
+
+    const magePromotions = {
+      frost_mage: {
+        id: 'frost_mage', name: '빙결술사', role: 'damage', attackType: 'magic', magicElement: 'ice', maxHp: 170,
+        damage: 46, attackRate: 1.00, range: 300, projectileSpeed: 500,
+        slowAmount: 0.18, slowDuration: 2.0, targetRule: 'frontMostInRange',
+        color: '#7ecfff', label: '냉기 감속'
+      },
+      lightning_mage: {
+        id: 'lightning_mage', name: '전격술사', role: 'damage', attackType: 'magic', magicElement: 'lightning', maxHp: 165,
+        damage: 42, attackRate: 1.25, range: 285, projectileSpeed: 560,
+        chainCount: 1, chainRange: 95, chainDamageRatio: 0.55, targetRule: 'frontMostInRange',
+        color: '#f6d85b', label: '약한 연쇄'
+      },
+      fire_mage: {
+        id: 'fire_mage', name: '화염술사', role: 'damage', attackType: 'magic', magicElement: 'fire', maxHp: 165,
+        damage: 34, attackRate: 1.10, range: 290, projectileSpeed: 520,
+        burnDamagePerTick: 9, burnTickInterval: 0.5, burnDuration: 3.0,
+        targetRule: 'frontMostInRange', color: '#ef6a35', label: '화상 지속딜'
+      }
+    };
+
+    const enemyTypes = {
+      goblin_sword: {
+        id: 'goblin_sword',
+        name: '검병 고블린',
+        maxHp: 45,
+        speed: 42,
+        damage: 8,
+        attackRate: 0.8,
+        attackRange: 32,
+        detectRange: 70,
+        reward: 6,
+        radius: 13,
+      },
+      goblin_archer: {
+        id: 'goblin_archer',
+        name: '아처 고블린',
+        maxHp: 32,
+        speed: 38,
+        damage: 5,
+        attackRate: 0.45,
+        attackRange: 260,
+        reward: 8,
+        radius: 12,
+        projectileSpeed: 360,
+      },
+      goblin_shield: {
+        id: 'goblin_shield',
+        name: '방패 고블린',
+        maxHp: 225,       // 일반 검병의 5배: 튼튼하지만 약한 탱커
+        speed: 34,         // 일반 검병의 약 0.8배
+        damage: 5.6,       // 일반 검병의 약 0.7배
+        attackRate: 0.62,
+        attackRange: 34,
+        detectRange: 72,
+        reward: 21,        // 일반 검병의 약 3.5배
+        radius: 17,
+      },
+      goblin_cavalry: {
+        id: 'goblin_cavalry',
+        name: '고블린 기병',
+        maxHp: 45,         // 체력은 일반 검병과 동일
+        speed: 61,         // 일반 검병의 약 1.45배
+        damage: 7.2,       // 일반 검병보다 약간 낮음
+        attackRate: 0.75,
+        attackRange: 30,
+        detectRange: 60,
+        reward: 11,
+        radius: 13,
+      },
+      goblin_cart: {
+        id: 'goblin_cart',
+        name: '고블린 마차',
+        maxHp: 315,        // 일반 검병의 약 7배. 본체는 단일딜 테스트용
+        speed: 29,         // 일반 검병의 약 0.7배. 무거운 마차 느낌
+        damage: 4,         // 공격형 몹이 아니므로 약한 공격력만 보유
+        attackRate: 0.55,
+        attackRange: 36,
+        detectRange: 78,
+        reward: 15,        // 본체 보상은 일반 검병의 약 2.5배. 분열 고블린 보상은 별도
+        radius: 24,
+        splitType: 'goblin_sword',
+        splitCount: 3,
+      },
+      ogre_boss: {
+        id: 'ogre_boss',
+        name: '오우거 보스',
+        maxHp: 45,         // 실제 HP는 현재 웨이브 검병 고블린 HP × 보스 배율로 계산
+        speed: 21,         // 일반 검병의 약 0.5배. 무겁고 느린 보스
+        damage: 20,        // 실제 공격력은 현재 웨이브 검병 고블린 공격력 기반으로 계산
+        attackRate: 0.45,
+        attackRange: 50,
+        detectRange: 100,
+        reward: 180,       // 실제 보상은 웨이브별 보스 배율로 계산
+        radius: 39,
+        isBoss: true,
+        riderCount: 2,
+        riderRange: 370,
+        riderAttackRate: 0.55,
+        riderProjectileSpeed: 420,
+      }
+    };
+
+    const wavePlans = [
+      { sword: 12, archer: 0, shield: 0, cavalry: 0, cart: 0 },
+      { sword: 17, archer: 0, shield: 0, cavalry: 0, cart: 0 },
+      { sword: 18, archer: 2, shield: 0, cavalry: 0, cart: 0 },
+      { sword: 22, archer: 3, shield: 0, cavalry: 0, cart: 0 },
+      { sword: 26, archer: 4, shield: 0, cavalry: 0, cart: 0 },
+      { sword: 28, archer: 5, shield: 1, cavalry: 0, cart: 0 },
+      { sword: 31, archer: 5, shield: 1, cavalry: 0, cart: 0 },
+      { sword: 34, archer: 6, shield: 2, cavalry: 0, cart: 0 },
+      { sword: 36, archer: 7, shield: 2, cavalry: 1, cart: 0 },
+      { sword: 38, archer: 8, shield: 3, cavalry: 1, cart: 0 },
+      { sword: 40, archer: 8, shield: 3, cavalry: 1, cart: 0 },
+      { sword: 42, archer: 9, shield: 3, cavalry: 2, cart: 0 },
+      { sword: 39, archer: 9, shield: 4, cavalry: 2, cart: 1 },
+      { sword: 40, archer: 10, shield: 4, cavalry: 2, cart: 1 },
+      { sword: 41, archer: 10, shield: 4, cavalry: 2, cart: 1 },
+      { sword: 41, archer: 10, shield: 5, cavalry: 3, cart: 1 },
+      { sword: 38, archer: 11, shield: 5, cavalry: 3, cart: 2 },
+      { sword: 39, archer: 11, shield: 6, cavalry: 3, cart: 2 },
+      { sword: 40, archer: 11, shield: 6, cavalry: 4, cart: 2 },
+      { sword: 41, archer: 12, shield: 6, cavalry: 4, cart: 2 },
+    ];
+
+    function getBossHpMultiplier(wave){
+      if (wave < 20) return 30;
+      if (wave < 30) return 40;
+      return 45;
+    }
+
+    function applyBossWavePlan(plan, wave){
+      const next = { sword:0, archer:0, shield:0, cavalry:0, cart:0, ogre:0, ...plan };
+      if (wave % 10 === 0){
+        next.ogre = 1;
+        const reduction = wave === 10 ? 0.72 : (wave === 20 ? 0.78 : 0.82);
+        next.sword = Math.max(8, Math.round((next.sword || 0) * reduction));
+        // 보스 웨이브에서는 마차가 너무 많이 겹쳐 웨이브가 길어지지 않도록 제한한다.
+        if (wave < 20) next.cart = 0;
+        else next.cart = Math.min(next.cart || 0, 1);
+      }
+      return next;
+    }
+
+    function getWavePlan(wave){
+      let plan;
+      if (wave <= wavePlans.length){
+        plan = { ...wavePlans[wave - 1] };
+      } else {
+        const extra = wave - wavePlans.length;
+        // v21~v22: 일반 고블린 물량 증가폭을 줄이고, 후반에는 특수몹이 일부를 대체한다.
+        const cart = Math.min(4, 2 + Math.floor(extra / 8));
+        const sword = Math.max(24, Math.round(49 + extra * 1.05 + Math.floor(extra / 10) - cart * 4));
+        const archerRatio = Math.min(0.20, 0.13 + wave * 0.003);
+        const archer = Math.max(1, Math.round(sword * archerRatio));
+        const shield = Math.round(6 + extra * 0.45 + Math.floor(extra / 6));
+        const cavalry = Math.min(8, Math.round(4 + extra * 0.18));
+        plan = { sword, archer, shield, cavalry, cart, ogre: 0 };
+      }
+      return applyBossWavePlan(plan, wave);
+    }
+
+    function getEnemyStatScale(wave){
+      const step = Math.max(0, wave - 1);
+      return {
+        // 마릿수 증가를 더 줄인 대신 HP 성장을 조금 더 높인다.
+        hp: 1 + step * 0.048,
+        // 공격력은 너무 빨리 오르면 힐러가 무력화되므로 기존처럼 매우 낮게 둔다.
+        damage: 1 + step * 0.0045,
+      };
+    }
+
+    function getSpawnTiming(wave, totalCount, squadCount){
+      const step = Math.max(0, wave - 1);
+      const desiredTotalTime = 45; // 모든 몹 출현 목표 시간. 랜덤 오차를 포함해도 대략 50초 안에 끝나게 한다.
+      const safeSquadCount = Math.max(1, squadCount);
+      const safeTotal = Math.max(1, totalCount);
+
+      let gap = Math.max(0.42, 2.2 - step * 0.07);
+      let inner = Math.max(0.035, 0.14 - step * 0.0035);
+
+      const estimated = safeTotal * inner + Math.max(0, safeSquadCount - 1) * gap;
+      if (estimated > desiredTotalTime){
+        const gapBudget = desiredTotalTime * 0.32;
+        gap = Math.min(gap, Math.max(0.24, gapBudget / Math.max(1, safeSquadCount - 1)));
+        inner = Math.max(0.024, (desiredTotalTime - gap * Math.max(0, safeSquadCount - 1)) / safeTotal);
+      }
+
+      return {
+        innerDelay: inner,
+        squadGapMin: Math.max(0.18, gap * 0.85),
+        squadGapMax: Math.max(0.22, gap * 1.05),
+      };
+    }
+
+    const archerSlots = [
+      { x: 140, y: 160 }, { x: 250, y: 160 }, { x: 360, y: 160 },
+      { x: 470, y: 160 }, { x: 580, y: 160 }, { x: 690, y: 160 },
+      { x: 800, y: 160 }, { x: 910, y: 160 }, { x: 1020, y: 160 },
+      { x: 140, y: 560 }, { x: 250, y: 560 }, { x: 360, y: 560 },
+      { x: 470, y: 560 }, { x: 580, y: 560 }, { x: 690, y: 560 },
+      { x: 800, y: 560 }, { x: 910, y: 560 }, { x: 1020, y: 560 },
+    ].map((slot, index) => ({
+      ...slot,
+      index,
+      label: index < 9 ? `A${index + 1}` : `B${index - 8}`,
+      occupiedBy: null,
+      waveDamage: 0,
+      totalDamage: 0,
+    }));
+
+    const state = {
+      lives: GAME.initialLives,
+      gold: GAME.initialGold,
+      wave: 1,
+      kills: 0,
+      characters: [],
+      enemies: [],
+      projectiles: [],
+      particles: [],
+      explosions: [],
+      fireZones: [],
+      mines: [],
+      summons: [],
+      lightningEffects: [],
+      selectedCharacterId: null,
+      selectedBuildType: 'archer',
+      running: true,
+      speed: 1,
+      adminSpeed5: false,
+      waveActive: false,
+      autoWaveCountdown: 5.0,
+      pauseReason: null,
+      selectedPromotionCharacterId: null,
+      wasRunningBeforePromotion: true,
+      spawnQueue: [],
+      spawnTimer: 0,
+      betweenSquadDelay: 0,
+      squadGapMin: 0.5,
+      squadGapMax: 1.5,
+      gameOver: false,
+      victory: false,
+      nextId: 1,
+    };
+
+    let lastTime = performance.now();
+    let uiTimer = 0;
+
+    function rand(min, max){ return min + Math.random() * (max - min); }
+    function randInt(min, max){ return Math.floor(rand(min, max + 1)); }
+    function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+    function dist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+    function nowId(prefix){ return `${prefix}_${state.nextId++}`; }
+
+    function resetGame(){
+      state.lives = GAME.initialLives;
+      state.gold = GAME.initialGold;
+      state.wave = 1;
+      state.kills = 0;
+      state.characters = [];
+      state.enemies = [];
+      state.projectiles = [];
+      state.particles = [];
+      state.explosions = [];
+      state.fireZones = [];
+      state.mines = [];
+      state.summons = [];
+      state.lightningEffects = [];
+      state.selectedCharacterId = null;
+      state.selectedBuildType = 'archer';
+      state.selectedPromotionCharacterId = null;
+      state.pauseReason = null;
+      state.wasRunningBeforePromotion = true;
+      ui.promotionOverlay.classList.remove('show');
+      state.running = true;
+      state.speed = 1;
+      state.adminSpeed5 = false;
+      state.waveActive = false;
+      state.autoWaveCountdown = 5.0;
+      state.spawnQueue = [];
+      state.spawnTimer = 0;
+      state.betweenSquadDelay = 0;
+      state.squadGapMin = 0.5;
+      state.squadGapMax = 1.5;
+      state.gameOver = false;
+      state.victory = false;
+      state.nextId = 1;
+      for (const slot of archerSlots){ slot.occupiedBy = null; slot.waveDamage = 0; slot.totalDamage = 0; }
+      ui.message.style.display = 'none';
+      ui.pauseBtn.textContent = '일시정지';
+      ui.speedBtn.textContent = '2배속: OFF';
+      if (ui.adminSpeed5Btn) ui.adminSpeed5Btn.classList.remove('active');
+      if (ui.adminSpeed5Text) ui.adminSpeed5Text.textContent = '5배속 OFF';
+      showBanner('초원 활주로 방어 시작 — 5초 후 자동 웨이브');
+      setSelectedBuildType('archer');
+      updateUi();
+    }
+
+    function updateUi(){
+      ui.wave.textContent = GAME.maxWave ? `${state.wave} / ${GAME.maxWave}` : `${state.wave}`;
+      ui.life.textContent = state.lives;
+      ui.gold.textContent = state.gold;
+      ui.kill.textContent = state.kills;
+      ui.field.textContent = state.enemies.length + (state.summons ? state.summons.length : 0);
+      const autoBox = document.getElementById('autoWaveBox');
+      if (autoBox){
+        if (state.gameOver) autoBox.textContent = '방어 실패. 재시작으로 다시 테스트할 수 있습니다.';
+        else if (state.pauseReason === 'promotion') autoBox.textContent = '1차 전직 선택 중 — 전투가 일시정지되었습니다.';
+        else if (state.waveActive) autoBox.textContent = `WAVE ${state.wave} 전투 중 — 남은 고블린 ${state.enemies.length + pendingSpawnCount()}마리`;
+        else autoBox.textContent = `다음 웨이브 자동 시작까지 ${Math.ceil(state.autoWaveCountdown)}초`;
+      }
+      if (ui.adminSpeed5Btn){
+        ui.adminSpeed5Btn.classList.toggle('active', !!state.adminSpeed5);
+        ui.adminSpeed5Btn.textContent = state.adminSpeed5 ? '5배속 ON' : '5배속 전환';
+      }
+      if (ui.adminSpeed5Text) ui.adminSpeed5Text.textContent = state.adminSpeed5 ? '5배속 ON' : '5배속 OFF';
+      renderSelectedPanel();
+    }
+
+
+    function formatDamage(value){
+      const v = Math.max(0, value || 0);
+      if (v >= 1000000) return (v / 1000000).toFixed(1) + 'm';
+      if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
+      return Math.floor(v).toString();
+    }
+
+    function resetWaveDamage(){
+      for (const slot of archerSlots){
+        slot.waveDamage = 0;
+      }
+    }
+
+    function renderDamageBoard(){
+      const damages = archerSlots.map(slot => slot.waveDamage || 0);
+      const maxDamage = Math.max(1, ...damages);
+      const ranked = archerSlots
+        .map((slot, index) => ({ index, damage: slot.waveDamage || 0 }))
+        .filter(entry => entry.damage > 0)
+        .sort((a, b) => b.damage - a.damage);
+
+      const rankMap = new Map();
+      ranked.forEach((entry, i) => rankMap.set(entry.index, i + 1));
+
+      const cells = archerSlots.map((slot, index) => {
+        const damage = slot.waveDamage || 0;
+        const ratio = damage > 0 ? damage / maxDamage : 0;
+        const width = Math.round(Math.max(0, Math.min(100, ratio * 100)));
+        const rank = rankMap.get(index);
+        const rankText = rank ? `#${rank}` : '';
+        const isTop = rank === 1;
+        const hasCharacter = !!slot.occupiedBy;
+        const cls = [
+          'damageCell',
+          isTop ? 'topDamage' : '',
+          hasCharacter ? 'hasCharacter' : 'noCharacter',
+          damage <= 0 ? 'zeroDamage' : '',
+        ].filter(Boolean).join(' ');
+
+        return `<div class="${cls}">
+          <div class="damageBar" style="width:${width}%"></div>
+          <div class="damageCellContent">
+            <span class="damageSlot">${slot.label}</span>
+            <span class="damageRank">${rankText}</span>
+            <span class="damageValue">${formatDamage(damage)}</span>
+          </div>
+        </div>`;
+      }).join('');
+
+      return `<div id="damageBoard"><div class="boardTitle">웨이브 딜량</div><div class="boardHint">새 웨이브 시작 시 초기화</div><div id="damageGrid">${cells}</div></div>`;
+    }
+
+    function recordDamage(sourceId, amount){
+      if (!sourceId || !(amount > 0)) return;
+      const source = findCharacterById(sourceId);
+      if (!source || source.slotIndex == null) return;
+      const slot = archerSlots[source.slotIndex];
+      if (!slot) return;
+      slot.waveDamage = (slot.waveDamage || 0) + amount;
+      slot.totalDamage = (slot.totalDamage || 0) + amount;
+    }
+
+    function renderSelectedPanel(){
+      const c = state.characters.find(ch => ch.id === state.selectedCharacterId);
+      if (!c || c.state !== 'alive'){
+        ui.selectedPanel.innerHTML = `<div class="selectedInfo"><div class="selectedTitle">선택된 캐릭터 없음</div><div class="selectedDesc">상점에서 캐릭터를 고른 뒤 빈 슬롯을 누르거나, 배치된 캐릭터를 클릭하세요.</div></div>${renderDamageBoard()}`;
+        return;
+      }
+      const nextCost = getUpgradeCost(c);
+      const jobPill = c.isPromoted ? `<span class="jobPill">1차 전직 완료</span>` : (c.canPromote ? `<span class="jobPill">전직 가능</span>` : `<span class="jobPill">기본</span>`);
+      const hpText = `${Math.max(0, Math.ceil(c.hp))} / ${c.maxHp}`;
+      let actions = '';
+      if (!c.isPromoted && c.level < 5){
+        actions += `<button id="upgradeBtn" ${state.gold < nextCost ? 'disabled' : ''}>Lv.${c.level + 1}로 강화 ${nextCost}G</button>`;
+      } else if ((c.typeId === 'archer' || c.typeId === 'bomber' || c.typeId === 'cleric' || c.typeId === 'captain' || c.typeId === 'mage') && !c.isPromoted && c.canPromote){
+        actions += `<button id="promoteBtn">1차 전직 선택</button>`;
+      } else if (c.typeId === 'cleric' && c.level >= 5){
+        actions += `<button disabled>최대 레벨</button>`;
+      } else if (c.isPromoted){
+        actions += `<button disabled>전직 완료</button>`;
+      }
+      actions += `<button id="sellBtn">판매 +${getSellValue(c)}G</button>`;
+      let notice = '';
+      if ((c.typeId === 'archer' || c.typeId === 'bomber' || c.typeId === 'cleric' || c.typeId === 'captain' || c.typeId === 'mage') && !c.isPromoted && c.level >= 5) notice = `<div class="maxNotice">Lv.5 달성. 이제 1차 전직을 선택할 수 있습니다.</div>`;
+      else if (c.isPromoted) notice = `<div class="maxNotice">${c.name}로 전직했습니다. 전직 후 추가 레벨업은 아직 잠겨 있습니다.</div>`;
+
+      let statHtml = '';
+      if (c.role === 'summoner'){
+        statHtml = `<div>HP<strong>${hpText}</strong></div><div>최대 소환수<strong>${c.maxSummons}</strong></div><div>소환수 HP<strong>${c.summonHp}</strong></div><div>소환수 공격력<strong>${c.summonDamage}</strong></div><div>소환수 공속<strong>${c.summonAttackRate.toFixed(2)}/s</strong></div><div>재소환 간격<strong>${c.summonCooldown.toFixed(1)}s</strong></div><div>교전 감속<strong>${Math.round((c.engageSlowFactor || 1) * 100)}%</strong></div>`;
+      } else if (c.role === 'healer'){
+        statHtml = `<div>HP<strong>${hpText}</strong></div><div>회복량<strong>${c.healAmount}</strong></div><div>회복속도<strong>${c.healRate.toFixed(2)}/s</strong></div><div>사거리<strong>${c.range}</strong></div>`;
+      } else if (c.role === 'support'){
+        statHtml = `<div>HP<strong>${hpText}</strong></div><div>회복량<strong>${c.healAmount}</strong></div><div>회복속도<strong>${c.healRate.toFixed(2)}/s</strong></div><div>사거리<strong>${c.range}</strong></div><div>공격력 오라<strong>+${Math.round((c.buffDamageAmp||0)*100)}%</strong></div><div>공속 오라<strong>+${Math.round((c.buffRateAmp||0)*100)}%</strong></div>`;
+      } else if (c.role === 'sacrificer'){
+        statHtml = `<div>HP<strong>${hpText}</strong></div><div>공격력<strong>${c.damage}</strong></div><div>공속<strong>${c.attackRate.toFixed(2)}/s</strong></div><div>사거리<strong>${c.range}</strong></div><div>제물 소모<strong>${c.sacrificeAmount} HP</strong></div>`;
+      } else if (c.role === 'installer'){
+        statHtml = `<div>HP<strong>${hpText}</strong></div><div>지뢰 피해<strong>${c.mineDamage}</strong></div><div>매설 간격<strong>${c.installRate ? (1 / c.installRate).toFixed(2) : '-'}초</strong></div><div>사거리<strong>${c.range}</strong></div><div>지뢰 반경<strong>${c.mineRadius}</strong></div><div>최대 지뢰<strong>${Number.isFinite(c.maxMines) ? c.maxMines : '무제한'}</strong></div>`;
+      } else {
+        statHtml = `<div>HP<strong>${hpText}</strong></div><div>공격력<strong>${c.damage}</strong></div><div>공속<strong>${c.attackRate.toFixed(2)}/s</strong></div><div>사거리<strong>${c.range}</strong></div>`;
+        if (c.aoeRadius) statHtml += `<div>폭발 반경<strong>${c.aoeRadius}</strong></div>`;
+        if (c.fireZoneRadius) statHtml += `<div>화염지대<strong>${c.fireZoneRadius} / ${c.fireZoneDps}DPS</strong></div>`;
+        if (c.magicElement === 'ice') statHtml += `<div>슬로우<strong>${Math.round((c.slowAmount||0)*100)}% / ${(c.slowDuration||0).toFixed(1)}s</strong></div>`;
+        if (c.magicElement === 'lightning') statHtml += `<div>연쇄<strong>${c.chainCount || 0}회 / ${Math.round((c.chainDamageRatio||0)*100)}%</strong></div>`;
+        if (c.magicElement === 'fire') statHtml += `<div>화상<strong>${c.burnDamagePerTick || 0} / ${(c.burnTickInterval||0).toFixed(1)}초</strong></div>`;
+      }
+      ui.selectedPanel.innerHTML = `
+        <div class="selectedInfo">
+          <div class="selectedTitle">선택된 캐릭터: ${c.name} Lv.${c.level} ${jobPill}</div>
+          <div class="selectedStats">${statHtml}</div>
+          <div class="selectedDesc">${getCharacterDescription(c)}</div>
+          ${notice}
+          <div class="actionRow">${actions}</div>
+        </div>
+        ${renderDamageBoard()}`;
+    }
+
+    function getCharacterDescription(c){
+      if (c.job === 'frost_mage') return '냉기 마법탄으로 적에게 약한 슬로우를 부여하는 제어형 마법사입니다.';
+      if (c.job === 'lightning_mage') return '전격 마법탄이 명중 후 주변 1명에게 약한 연쇄 피해를 줍니다.';
+      if (c.job === 'fire_mage') return '화염 마법탄으로 적 개별 화상을 남겨 0.5초마다 지속 피해를 줍니다.';
+      if (c.typeId === 'mage') return '중거리 마법탄을 발사하는 기본 마법사입니다. Lv.5까지 강화하면 속성 전직을 선택할 수 있습니다.';
+      if (c.job === 'elite_commander') return '적은 수의 강한 정예 용병으로 적을 오래 붙잡는 전선 유지형입니다.';
+      if (c.job === 'rabble_leader') return '많은 약한 병사로 대군을 흐트러뜨리는 물량형 소환 지휘관입니다.';
+      if (c.job === 'rotation_commander') return '병사가 죽어도 빠르게 보충해 전선 공백을 줄이는 지속형 지휘관입니다.';
+      if (c.typeId === 'captain') return '직접 공격하지 않고 용병을 소환해 고블린과 교전시키며 전진을 늦춥니다.';
+      if (c.job === 'healer') return '순수 회복력을 크게 올린 안정형 힐러입니다.';
+      if (c.job === 'support_priest') return '약한 회복을 유지하면서 주변 공격형 아군의 공격력과 공격속도를 올립니다.';
+      if (c.job === 'fallen_priest') return '회복을 버리고 아군 또는 자신의 HP를 대가로 적을 공격합니다.';
+      if (c.typeId === 'cleric') return '공격하지 않는 회복 지원가입니다. 사거리 안에서 HP 비율이 가장 낮은 아군을 회복합니다.';
+      if (c.job === 'heavy_bomber') return '느리지만 거대한 폭발로 밀집한 고블린 대군을 쓸어버립니다.';
+      if (c.job === 'fire_bomber') return '폭발 후 화염지대를 남겨 넓은 길목을 태우는 지속 광역 딜러입니다.';
+      if (c.job === 'engineer') return '직접 공격하지 않고 도로 위에 지뢰를 설치하는 준비형 설치 캐릭터입니다.';
+      if (c.typeId === 'bomber') return '폭탄을 던져 사거리 안에서 가장 많이 뭉친 적 무리에 범위 피해를 줍니다.';
+      if (c.job === 'sharpshooter') return '느리지만 강한 한 발로 앞서간 적과 아처 고블린을 저격합니다.';
+      if (c.job === 'rapid_archer') return '빠른 연사로 넓은 길 위의 검병 고블린 대군을 지속적으로 깎습니다.';
+      if (c.job === 'mark_archer') return '표식을 남겨 아군이 같은 대상을 우선 공격하게 만들고, 표식 대상이 받는 피해를 높입니다.';
+      return '기본 원거리 아처입니다. Lv.5까지 강화하면 1차 전직을 선택할 수 있습니다.';
+    }
+
+    function showBanner(text){
+      ui.banner.textContent = text;
+      ui.banner.classList.add('show');
+      clearTimeout(showBanner.timer);
+      showBanner.timer = setTimeout(() => ui.banner.classList.remove('show'), 1400);
+    }
+
+    function showMessage(text){
+      ui.message.textContent = text;
+      ui.message.style.display = 'block';
+    }
+
+    function buildSquads(plan, wave = 1){
+      const bag = [];
+      for (let i = 0; i < (plan.sword || 0); i++) bag.push('goblin_sword');
+      for (let i = 0; i < (plan.archer || 0); i++) bag.push('goblin_archer');
+      for (let i = 0; i < (plan.shield || 0); i++) bag.push('goblin_shield');
+      for (let i = 0; i < (plan.cavalry || 0); i++) bag.push('goblin_cavalry');
+      for (let i = 0; i < (plan.cart || 0); i++) bag.push('goblin_cart');
+      for (let i = 0; i < (plan.ogre || 0); i++) bag.push('ogre_boss');
+
+      // 방패병은 한꺼번에 몰지 않고, 기병은 일반몹 사이에 섞어 빠르게 튀어나오는 느낌을 준다.
+      const squads = [];
+      const squadMin = Math.min(13, 6 + Math.floor((wave - 1) / 5));
+      const squadMax = Math.min(24, 13 + Math.floor((wave - 1) / 3));
+      let cursor = 0;
+      while (cursor < bag.length){
+        const squadSize = randInt(squadMin, squadMax);
+        const squad = bag.slice(cursor, cursor + squadSize);
+        cursor += squadSize;
+        for (let i = squad.length - 1; i > 0; i--){
+          const j = Math.floor(Math.random() * (i + 1));
+          [squad[i], squad[j]] = [squad[j], squad[i]];
+        }
+        squads.push(squad);
+      }
+      return squads;
+    }
+
+    function startWave(){
+      if (state.waveActive || state.gameOver || state.victory) return;
+      resetWaveDamage();
+      const plan = getWavePlan(state.wave);
+      const squads = buildSquads(plan, state.wave);
+      const total = (plan.sword || 0) + (plan.archer || 0) + (plan.shield || 0) + (plan.cavalry || 0) + (plan.cart || 0) + (plan.ogre || 0);
+      const timing = getSpawnTiming(state.wave, total, squads.length);
+      state.spawnQueue = squads.map(squad => ({
+        enemies: squad,
+        index: 0,
+        nextSpawn: 0,
+        innerDelay: timing.innerDelay,
+      }));
+      state.waveActive = true;
+      state.spawnTimer = 0;
+      state.betweenSquadDelay = 0;
+      state.squadGapMin = timing.squadGapMin;
+      state.squadGapMax = timing.squadGapMax;
+      showBanner(`WAVE ${state.wave} — 검${plan.sword || 0} / 궁${plan.archer || 0} / 방패${plan.shield || 0} / 기병${plan.cavalry || 0} / 마차${plan.cart || 0}${plan.ogre ? ' / 오우거 BOSS' : ''}`);
+      updateUi();
+    }
+
+    function spawnEnemy(typeId){
+      const type = enemyTypes[typeId];
+      const statScale = getEnemyStatScale(state.wave);
+      let scaledMaxHp = Math.max(1, Math.round(type.maxHp * statScale.hp));
+      let scaledDamage = +(type.damage * statScale.damage).toFixed(2);
+      let reward = type.reward;
+      if (typeId === 'ogre_boss'){
+        const sword = enemyTypes.goblin_sword;
+        const scaledSwordHp = Math.max(1, Math.round(sword.maxHp * statScale.hp));
+        const scaledSwordDamage = +(sword.damage * statScale.damage).toFixed(2);
+        const hpMult = getBossHpMultiplier(state.wave);
+        const meleeMult = state.wave < 20 ? 2.2 : (state.wave < 30 ? 2.5 : 2.7);
+        const rewardMult = state.wave < 20 ? 25 : (state.wave < 30 ? 30 : 35);
+        scaledMaxHp = Math.max(1, Math.round(scaledSwordHp * hpMult));
+        scaledDamage = +(scaledSwordDamage * meleeMult).toFixed(2);
+        reward = Math.round(sword.reward * rewardMult);
+      }
+      const scale = typeId === 'ogre_boss' ? rand(0.97, 1.05) : rand(0.9, 1.1);
+      const y = rand(GAME.road.top + 18, GAME.road.bottom - 18);
+      const enemy = {
+        id: nowId('enemy'),
+        typeId,
+        name: type.name,
+        x: GAME.road.startX - rand(0, 120),
+        y,
+        hp: scaledMaxHp,
+        maxHp: scaledMaxHp,
+        baseSpeed: type.speed * rand(0.92, 1.08),
+        speedMod: 1,
+        damage: scaledDamage,
+        attackRate: type.attackRate,
+        attackRange: type.attackRange,
+        detectRange: type.detectRange || type.attackRange,
+        reward,
+        radius: type.radius * scale,
+        visualScale: scale,
+        projectileSpeed: type.projectileSpeed || 0,
+        nextAttack: rand(0.2, 0.8),
+        targetId: null,
+        hitFlash: 0,
+        attackAnim: 0,
+        reached: false,
+        mark: null,
+        slow: null,
+        burn: null,
+        engagedBy: null,
+        engageSlowFactor: 1,
+        isBoss: !!type.isBoss,
+        riderCount: type.riderCount || 0,
+        riderRange: type.riderRange || 0,
+        riderAttackRate: type.riderAttackRate || 0,
+        riderProjectileSpeed: type.riderProjectileSpeed || 0,
+        riderDamage: typeId === 'ogre_boss'
+          ? +((enemyTypes.goblin_archer.damage * statScale.damage) * (state.wave < 20 ? 1.8 : (state.wave < 30 ? 2.0 : 2.2))).toFixed(2)
+          : 0,
+        riderCooldowns: type.riderCount ? Array.from({length:type.riderCount}, (_, i) => 0.45 + i * 0.75 + rand(0, 0.3)) : [],
+      };
+      state.enemies.push(enemy);
+      createDust(enemy.x + rand(0, 40), enemy.y + rand(-8, 8), 2);
+    }
+
+    function spawnSplitGoblinFromCart(cart, index, total){
+      const type = enemyTypes.goblin_sword;
+      const statScale = getEnemyStatScale(state.wave);
+      const scaledMaxHp = Math.max(1, Math.round(type.maxHp * statScale.hp));
+      const scaledDamage = +(type.damage * statScale.damage).toFixed(2);
+      const offsetX = rand(-15, 15);
+      const offsetY = rand(-20, 20) + (index - (total - 1) / 2) * 6;
+      const enemy = {
+        id: nowId('enemy'),
+        typeId: 'goblin_sword',
+        name: '분열 고블린',
+        x: clamp(cart.x + offsetX, GAME.road.startX, GAME.road.endX - 8),
+        y: clamp(cart.y + offsetY, GAME.road.top + 18, GAME.road.bottom - 18),
+        hp: scaledMaxHp,
+        maxHp: scaledMaxHp,
+        baseSpeed: type.speed * rand(0.95, 1.08),
+        speedMod: 1,
+        damage: scaledDamage,
+        attackRate: type.attackRate,
+        attackRange: type.attackRange,
+        detectRange: type.detectRange || type.attackRange,
+        reward: type.reward,
+        radius: type.radius * rand(0.9, 1.05),
+        visualScale: rand(0.9, 1.05),
+        projectileSpeed: 0,
+        nextAttack: rand(0.2, 0.7),
+        targetId: null,
+        hitFlash: 0.18,
+        attackAnim: 0,
+        reached: false,
+        mark: null,
+        slow: null,
+        burn: null,
+        engagedBy: null,
+        engageSlowFactor: 1,
+      };
+      state.enemies.push(enemy);
+    }
+
+    function splitGoblinCart(cart){
+      const count = enemyTypes.goblin_cart.splitCount || 3;
+      createDust(cart.x, cart.y, 18);
+      createSpark(cart.x, cart.y - 8, 18, '#7ad35f');
+      spawnFloatingText(cart.x, cart.y - 42, `고블린 ${count}마리!`, '#c6ff7a');
+      for (let i = 0; i < count; i++){
+        spawnSplitGoblinFromCart(cart, i, count);
+      }
+    }
+
+    function setSelectedBuildType(typeId){
+      if (!characterTypes[typeId]) return;
+      state.selectedBuildType = typeId;
+      const labelMap = { archer: '견습 궁수', cleric: '견습 성직자', bomber: '견습 폭탄병', captain: '용병대장', mage: '견습 마법사' };
+      document.querySelectorAll('.shopCard[data-build]').forEach(card => {
+        const isSelected = card.dataset.build === typeId;
+        card.classList.toggle('selected', isSelected);
+        const btn = card.querySelector('button');
+        if (btn) btn.textContent = `${labelMap[card.dataset.build] || '캐릭터'} ${isSelected ? '선택됨' : '선택'}`;
+      });
+    }
+
+    function placeCharacter(slot){
+      const type = characterTypes[state.selectedBuildType] || characterTypes.archer;
+      const levelStats = type.levels[0];
+      if (slot.occupiedBy || state.gold < type.cost) return;
+      state.gold -= type.cost;
+      const character = {
+        id: nowId('char'),
+        typeId: type.id,
+        role: type.role,
+        job: null,
+        name: type.name,
+        level: 1,
+        isPromoted: false,
+        canPromote: false,
+        totalInvested: type.cost,
+        x: slot.x,
+        y: slot.y,
+        slotIndex: slot.index,
+        hp: levelStats.maxHp,
+        maxHp: levelStats.maxHp,
+        damage: levelStats.damage || 0,
+        attackRate: levelStats.attackRate || 0,
+        healAmount: levelStats.healAmount || 0,
+        healRate: levelStats.healRate || 0,
+        range: levelStats.range,
+        aoeRadius: levelStats.aoeRadius || 0,
+        projectileSpeed: levelStats.projectileSpeed || type.projectileSpeed,
+        attackType: type.attackType || (type.role === 'healer' ? 'heal' : 'arrow'),
+        targetRule: type.role === 'healer' ? 'lowestHpRatioAlly' : (type.id === 'bomber' ? 'densestEnemyInRange' : 'frontMostInRange'),
+        markDuration: 0,
+        markDamageAmp: 0,
+        magicElement: type.id === 'mage' ? 'arcane' : null,
+        slowAmount: 0,
+        slowDuration: 0,
+        chainCount: 0,
+        chainRange: 0,
+        chainDamageRatio: 0,
+        burnDamagePerTick: 0,
+        burnTickInterval: 0,
+        burnDuration: 0,
+        fireZoneRadius: 0,
+        fireZoneDps: 0,
+        fireZoneDuration: 0,
+        mineDamage: 0,
+        installRate: 0,
+        mineRadius: 0,
+        triggerRadius: 0,
+        mineDuration: 0,
+        maxMines: 0,
+        buffDamageAmp: 0,
+        buffRateAmp: 0,
+        buffs: { damageAmp: 0, rateAmp: 0 },
+        sacrificeAmount: 0,
+        sacrificeRange: 0,
+        maxSummons: levelStats.maxSummons || 0,
+        summonName: levelStats.summonName || '잡졸 용병',
+        summonHp: levelStats.summonHp || 0,
+        summonDamage: levelStats.summonDamage || 0,
+        summonAttackRate: levelStats.summonAttackRate || 0,
+        summonMoveSpeed: levelStats.summonMoveSpeed || 0,
+        summonCooldown: levelStats.summonCooldown || 0,
+        summonAggroRange: levelStats.summonAggroRange || 0,
+        engageSlowFactor: levelStats.engageSlowFactor || 1,
+        summonStyle: levelStats.summonStyle || 'basic',
+        nextAttack: 0,
+        targetId: null,
+        state: 'alive',
+        hitFlash: 0,
+        attackAnim: 0,
+      };
+      slot.occupiedBy = character.id;
+      state.characters.push(character);
+      state.selectedCharacterId = character.id;
+      createSpark(slot.x, slot.y, 12, type.role === 'healer' ? '#d9f4ff' : '#fff1a6');
+      updateUi();
+    }
+
+    function getUpgradeCost(c){
+      const type = characterTypes[c.typeId];
+      if (!type || c.isPromoted || c.level >= 5) return null;
+      return type.upgradeCosts[c.level - 1];
+    }
+
+    function getSellValue(c){
+      return Math.floor((c.totalInvested || characterTypes[c.typeId].cost) * 0.5);
+    }
+
+    function applyCharacterStats(c, stats){
+      c.maxHp = stats.maxHp;
+      c.range = stats.range;
+      if (stats.projectileSpeed !== undefined) c.projectileSpeed = stats.projectileSpeed;
+      if (stats.aoeRadius !== undefined) c.aoeRadius = stats.aoeRadius;
+      if (c.role === 'summoner'){
+        c.maxSummons = stats.maxSummons;
+        c.summonHp = stats.summonHp;
+        c.summonDamage = stats.summonDamage;
+        c.summonAttackRate = stats.summonAttackRate;
+        c.summonMoveSpeed = stats.summonMoveSpeed;
+        c.summonCooldown = stats.summonCooldown;
+        c.summonAggroRange = stats.summonAggroRange;
+        c.engageSlowFactor = stats.engageSlowFactor;
+      } else if (c.role === 'healer'){
+        c.healAmount = stats.healAmount;
+        c.healRate = stats.healRate;
+      } else if (c.role === 'installer'){
+        if (stats.mineDamage !== undefined) c.mineDamage = stats.mineDamage;
+        if (stats.installRate !== undefined) c.installRate = stats.installRate;
+      } else {
+        c.damage = stats.damage;
+        c.attackRate = stats.attackRate;
+      }
+    }
+
+    function upgradeSelectedCharacter(){
+      const c = findCharacterById(state.selectedCharacterId);
+      if (!c || c.state !== 'alive' || c.isPromoted || c.level >= 5) return;
+      const cost = getUpgradeCost(c);
+      if (state.gold < cost) return;
+      state.gold -= cost;
+      c.totalInvested = (c.totalInvested || characterTypes[c.typeId].cost) + cost;
+      const oldMaxHp = c.maxHp;
+      c.level += 1;
+      const newStats = characterTypes[c.typeId].levels[c.level - 1];
+      applyCharacterStats(c, newStats);
+      c.hp = Math.min(c.maxHp, c.hp + (c.maxHp - oldMaxHp));
+      c.hitFlash = 0.18;
+      createSpark(c.x, c.y - 10, 14, '#8fd8ff');
+      if ((c.typeId === 'archer' || c.typeId === 'bomber' || c.typeId === 'cleric' || c.typeId === 'captain' || c.typeId === 'mage') && c.level >= 5) c.canPromote = true;
+      updateUi();
+    }
+
+    function sellSelectedCharacter(){
+      const c = findCharacterById(state.selectedCharacterId);
+      if (!c) return;
+      state.gold += getSellValue(c);
+      const slot = archerSlots.find(s => s.occupiedBy === c.id);
+      if (slot){ slot.occupiedBy = null; slot.waveDamage = 0; slot.totalDamage = 0; }
+      removeSummonsByOwner(c.id);
+      state.characters = state.characters.filter(ch => ch.id !== c.id);
+      state.selectedCharacterId = null;
+      createDust(c.x, c.y, 8);
+      updateUi();
+    }
+
+    function openPromotionCards(c){
+      if (!c || !c.canPromote || c.isPromoted) return;
+      state.selectedPromotionCharacterId = c.id;
+      state.wasRunningBeforePromotion = state.running;
+      state.running = false;
+      state.pauseReason = 'promotion';
+      ui.message.style.display = 'none';
+      ui.pauseBtn.textContent = '전직 선택 중';
+      renderPromotionCards(c);
+      ui.promotionOverlay.classList.add('show');
+      updateUi();
+    }
+
+    function renderPromotionCards(c){
+      let cards;
+      if (c.typeId === 'bomber'){
+        cards = [
+          { id:'heavy_bomber', cls:'heavy', icon:'💥', title:'중포병', tag:'초대형 폭발 / 느린 한 방', desc:'공격속도는 크게 느려지지만, 묵직한 포탄으로 뭉친 고블린들을 타격합니다.', stats:['공격력 67 / 공속 0.32/s','사거리 265 / 폭발 반경 92','느리지만 밀집 구간에 강함'], btn:'중포병 선택' },
+          { id:'fire_bomber', cls:'fire', icon:'🔥', title:'소이탄병', tag:'화염지대 / 길목 장악', desc:'폭탄이 터진 자리에 불길을 남겨 지나가는 고블린에게 지속 피해를 줍니다.', stats:['직접 피해 0 / 공속 0.36/s','화염지대 78 / 12DPS / 4.5초','직접 피해 없이 장판으로 길목 장악'], btn:'소이탄병 선택' },
+          { id:'engineer', cls:'engineer', icon:'⚙️', title:'공병', tag:'지뢰 설치 / 준비형 방어', desc:'직접 공격하지 않고 도로 위에 지뢰를 빠르게 매설해 밟은 적을 폭파합니다.', stats:['지뢰 피해 68 / 매설 간격 10초','지뢰 반경 46 / 제한 없이 유지','느리게 쌓이는 장기전 보험'], btn:'공병 선택' },
+        ];
+        ui.promotionSubtitle.textContent = '이 폭탄병이 앞으로 어떤 방식으로 전장을 장악할지 선택하세요.';
+      } else if (c.typeId === 'mage'){
+        cards = [
+          { id:'frost_mage', cls:'frost', icon:'❄️', title:'빙결술사', tag:'냉기 / 약한 감속', desc:'공격한 적의 이동속도를 낮춰 아군이 더 오래 공격할 시간을 만듭니다.', stats:['공격력 46 / 공속 1.00/s','사거리 300 / 슬로우 18%','지속 2.0초'], btn:'빙결술사 선택' },
+          { id:'lightning_mage', cls:'lightning', icon:'⚡', title:'전격술사', tag:'전격 / 약한 연쇄', desc:'공격한 적 주변의 다른 적에게 약한 전격 피해가 이어집니다.', stats:['공격력 42 / 공속 1.25/s','연쇄 1회 / 범위 95','연쇄 피해 55%'], btn:'전격술사 선택' },
+          { id:'fire_mage', cls:'fireMage', icon:'🔥', title:'화염술사', tag:'화염 / 지속 피해', desc:'직접 피해는 낮지만 맞은 적에게 화상을 남겨 천천히 태웁니다.', stats:['공격력 34 / 공속 1.10/s','화상 9 / 0.5초','지속 3.0초 / 장판 없음'], btn:'화염술사 선택' },
+        ];
+        ui.promotionSubtitle.textContent = '이 마법사가 앞으로 어떤 속성의 기초를 익힐지 선택하세요.';
+      } else if (c.typeId === 'captain'){
+        cards = [
+          { id:'elite_commander', cls:'elite', icon:'🛡️', title:'정예 지휘관', tag:'소수 정예 / 강한 교전', desc:'소환수 수는 적지만, 강한 정예 용병이 적을 오래 붙잡습니다.', stats:['최대 소환수 2 / 정예병 HP 360','공격력 26 / 재소환 6.0초','교전 감속 12%'], btn:'정예 지휘관 선택' },
+          { id:'rabble_leader', cls:'rabble', icon:'⚔️', title:'오합지졸', tag:'다수 소환 / 약한 병사', desc:'개별 병사는 약하지만, 많은 병사를 계속 보내 고블린 대군을 흐트러뜨립니다.', stats:['최대 소환수 7 / 병사 HP 60','공격력 5 / 재소환 1.6초','교전 감속 28%'], btn:'오합지졸 선택' },
+          { id:'rotation_commander', cls:'rotation', icon:'⚑', title:'순환 지휘관', tag:'빠른 보충 / 끊기지 않는 전선', desc:'소환수는 평범하지만, 죽어도 빠르게 다음 병사가 투입됩니다.', stats:['최대 소환수 4 / 병사 HP 150','공격력 11 / 재소환 1.0초','교전 감속 20%'], btn:'순환 지휘관 선택' },
+        ];
+        ui.promotionSubtitle.textContent = '이 용병대장이 어떤 방식으로 전선을 유지할지 선택하세요.';
+      } else if (c.typeId === 'cleric'){
+        cards = [
+          { id:'healer', cls:'healer', icon:'✚', title:'치유사', tag:'순수 회복 / 안정 지원', desc:'공격하지 않는 대신, 가장 위험한 아군을 강하게 회복합니다.', stats:['회복량 58 / 회복속도 1.15/s','사거리 345 / HP 190','안정적인 장기전에 강함'], btn:'치유사 선택' },
+          { id:'support_priest', cls:'support', icon:'♪', title:'지원가', tag:'범위 오라 / 안정 버프', desc:'강한 회복은 아니지만, 주변 공격형 아군의 화력을 끌어올립니다.', stats:['공격력 오라 +14%','공격속도 오라 +10%','약한 회복 유지'], btn:'지원가 선택' },
+          { id:'fallen_priest', cls:'fallen', icon:'✦', title:'타락사제', tag:'제물 공격 / 위험한 화력', desc:'회복을 버리고, 아군의 HP를 대가로 적을 공격합니다.', stats:['공격력 135 / 공속 0.82/s','제물 소모 12 HP','회복 능력 상실'], btn:'타락사제 선택' },
+        ];
+        ui.promotionSubtitle.textContent = '이 성직자가 앞으로 어떤 방식으로 전장을 지원하거나 뒤틀지 선택하세요.';
+      } else {
+        cards = [
+          { id:'sharpshooter', cls:'sharp', icon:'🎯', title:'명사수', tag:'단일 고화력 / 초장거리', desc:'공격속도는 느려지지만, 강력한 한 발로 앞서간 적을 저격합니다.', stats:['공격력 95 / 공속 0.72/s','사거리 430 / HP 180','아처 고블린 처리와 새는 적 마무리에 강함'], btn:'명사수 선택' },
+          { id:'rapid_archer', cls:'rapid', icon:'🏹', title:'속사 궁수', tag:'빠른 연사 / 지속 화력', desc:'한 발의 위력은 낮지만, 쉴 새 없이 화살을 퍼부어 대군을 깎아냅니다.', stats:['공격력 28 / 공속 3.2/s','사거리 320 / HP 165','검병 무리 처리와 안정적인 지속딜에 강함'], btn:'속사 궁수 선택' },
+          { id:'mark_archer', cls:'mark', icon:'◇', title:'표식 사수', tag:'표식 부여 / 집중 공격', desc:'적에게 표식을 남겨 아군이 같은 대상을 우선 공격하게 만듭니다.', stats:['공격력 38 / 공속 1.55/s','사거리 370 / HP 170','표식 대상 받는 피해 +15%'], btn:'표식 사수 선택' },
+        ];
+        ui.promotionSubtitle.textContent = '이 아처가 앞으로 어떤 역할을 맡을지 선택하세요.';
+      }
+      ui.promotionCards.innerHTML = cards.map(card => `
+        <div class="promotionCard ${card.cls}">
+          <div>
+            <div class="promoIcon">${card.icon}</div>
+            <h3>${card.title}</h3>
+            <div class="promoTag">${card.tag}</div>
+            <p>${card.desc}</p>
+            <ul class="promoStats">${card.stats.map(st => `<li>${st}</li>`).join('')}</ul>
+          </div>
+          <button class="choosePromoBtn" data-promo="${card.id}">${card.btn}</button>
+        </div>`).join('');
+    }
+
+    function choosePromotion(promotionId){
+      const c = findCharacterById(state.selectedPromotionCharacterId);
+      const promo = !c ? null : (c.typeId === 'bomber' ? bomberPromotions[promotionId] : (c.typeId === 'cleric' ? clericPromotions[promotionId] : (c.typeId === 'captain' ? captainPromotions[promotionId] : (c.typeId === 'mage' ? magePromotions[promotionId] : archerPromotions[promotionId]))));
+      if (!c || !promo) return;
+      c.job = promo.id;
+      c.name = promo.name;
+      c.level = 1;
+      c.isPromoted = true;
+      c.canPromote = false;
+      c.role = promo.role || c.role;
+      c.attackType = promo.attackType || (promo.role === 'sacrificer' ? 'fallen' : c.attackType);
+      c.maxHp = promo.maxHp;
+      c.hp = promo.maxHp;
+      c.damage = promo.damage || 0;
+      c.attackRate = promo.attackRate || 0;
+      c.healAmount = promo.healAmount || 0;
+      c.healRate = promo.healRate || 0;
+      c.range = promo.range;
+      c.aoeRadius = promo.aoeRadius || 0;
+      c.projectileSpeed = promo.projectileSpeed || 0;
+      c.targetRule = promo.targetRule || c.targetRule;
+      c.markDuration = promo.markDuration || 0;
+      c.markDamageAmp = promo.markDamageAmp || 0;
+      c.magicElement = promo.magicElement || (c.typeId === 'mage' ? 'arcane' : null);
+      c.slowAmount = promo.slowAmount || 0;
+      c.slowDuration = promo.slowDuration || 0;
+      c.chainCount = promo.chainCount || 0;
+      c.chainRange = promo.chainRange || 0;
+      c.chainDamageRatio = promo.chainDamageRatio || 0;
+      c.burnDamagePerTick = promo.burnDamagePerTick || 0;
+      c.burnTickInterval = promo.burnTickInterval || 0;
+      c.burnDuration = promo.burnDuration || 0;
+      c.fireZoneRadius = promo.fireZoneRadius || 0;
+      c.fireZoneDps = promo.fireZoneDps || 0;
+      c.fireZoneDuration = promo.fireZoneDuration || 0;
+      c.mineDamage = promo.mineDamage || 0;
+      c.installRate = promo.installRate || 0;
+      c.mineRadius = promo.mineRadius || 0;
+      c.triggerRadius = promo.triggerRadius || 0;
+      c.mineDuration = promo.mineDuration || 0;
+      c.maxMines = promo.maxMines || 0;
+      c.buffDamageAmp = promo.buffDamageAmp || 0;
+      c.buffRateAmp = promo.buffRateAmp || 0;
+      c.buffs = { damageAmp: 0, rateAmp: 0 };
+      c.sacrificeAmount = promo.sacrificeAmount || 0;
+      c.sacrificeRange = promo.sacrificeRange || 0;
+      c.maxSummons = promo.maxSummons || 0;
+      c.summonName = promo.summonName || c.summonName || '잡졸 용병';
+      c.summonHp = promo.summonHp || 0;
+      c.summonDamage = promo.summonDamage || 0;
+      c.summonAttackRate = promo.summonAttackRate || 0;
+      c.summonMoveSpeed = promo.summonMoveSpeed || 0;
+      c.summonCooldown = promo.summonCooldown || 0;
+      c.summonAggroRange = promo.summonAggroRange || 0;
+      c.engageSlowFactor = promo.engageSlowFactor || 1;
+      c.summonStyle = promo.summonStyle || 'basic';
+      if (c.role === 'summoner') removeSummonsByOwner(c.id);
+      c.nextAttack = 0;
+      c.hitFlash = 0.25;
+      createSpark(c.x, c.y - 8, 28, promo.color || '#ffffff');
+      state.selectedPromotionCharacterId = null;
+      state.pauseReason = null;
+      ui.promotionOverlay.classList.remove('show');
+      state.running = true;
+      ui.pauseBtn.textContent = '일시정지';
+      updateUi();
+    }
+
+    function removeDeadCharacter(character){
+      character.state = 'dead';
+      character.hp = 0;
+      const slot = archerSlots.find(s => s.occupiedBy === character.id);
+      if (slot){ slot.occupiedBy = null; slot.waveDamage = 0; slot.totalDamage = 0; }
+      removeSummonsByOwner(character.id);
+    }
+
+    function findCharacterById(id){ return state.characters.find(c => c.id === id); }
+    function findEnemyById(id){ return state.enemies.find(e => e.id === id); }
+    function findSummonById(id){ return state.summons.find(s => s.id === id); }
+
+    function nearestAliveCharacter(enemy, range){
+      let best = null;
+      let bestD = Infinity;
+      for (const c of state.characters){
+        if (c.state !== 'alive') continue;
+        const d = dist(enemy, c);
+        if (d <= range && d < bestD){ best = c; bestD = d; }
+      }
+      return best;
+    }
+
+    function frontMostEnemyInRange(character){
+      const inRange = state.enemies.filter(e => e.hp > 0 && dist(character, e) <= character.range);
+      if (!inRange.length) return null;
+      if (character.targetRule === 'unmarkedThenFrontMost'){
+        const unmarked = inRange.filter(e => !e.mark);
+        const pool = unmarked.length ? unmarked : inRange;
+        return pool.reduce((best, e) => (!best || e.x > best.x ? e : best), null);
+      }
+      const marked = inRange.filter(e => e.mark);
+      const pool = marked.length ? marked : inRange;
+      return pool.reduce((best, e) => (!best || e.x > best.x ? e : best), null);
+    }
+
+
+    function enemyCountNear(x, y, radius){
+      let count = 0;
+      for (const e of state.enemies){
+        if (e.hp > 0 && Math.hypot(e.x - x, e.y - y) <= radius) count++;
+      }
+      return count;
+    }
+
+    function densestEnemyInRange(character){
+      const candidates = state.enemies.filter(e => e.hp > 0 && dist(character, e) <= character.range);
+      if (!candidates.length) return null;
+      let best = null;
+      let bestScore = -Infinity;
+      const radius = character.aoeRadius || 50;
+      for (const enemy of candidates){
+        const count = enemyCountNear(enemy.x, enemy.y, radius);
+        const markedBonus = enemy.mark ? 0.5 : 0;
+        const score = count * 1000 + markedBonus * 100 + enemy.x;
+        if (score > bestScore){ bestScore = score; best = enemy; }
+      }
+      return best;
+    }
+
+    function pendingSpawnCount(){
+      let total = 0;
+      for (const squad of state.spawnQueue){
+        total += Math.max(0, squad.enemies.length - squad.index);
+      }
+      return total;
+    }
+
+    function updateAutoWave(dt){
+      if (state.waveActive || state.gameOver || state.victory) return;
+      state.autoWaveCountdown -= dt;
+      if (state.autoWaveCountdown <= 0){
+        startWave();
+      }
+    }
+
+    function updateSpawning(dt){
+      if (!state.waveActive || state.spawnQueue.length === 0) return;
+      if (state.betweenSquadDelay > 0){
+        state.betweenSquadDelay -= dt;
+        return;
+      }
+      const squad = state.spawnQueue[0];
+      squad.nextSpawn -= dt;
+      if (squad.nextSpawn <= 0 && squad.index < squad.enemies.length){
+        spawnEnemy(squad.enemies[squad.index]);
+        squad.index++;
+        squad.nextSpawn = squad.innerDelay;
+      }
+      if (squad.index >= squad.enemies.length){
+        state.spawnQueue.shift();
+        state.betweenSquadDelay = rand(state.squadGapMin || 0.5, state.squadGapMax || 1.5);
+      }
+    }
+
+    function resetTemporaryBuffs(){
+      for (const c of state.characters){
+        c.buffs = { damageAmp: 0, rateAmp: 0 };
+      }
+    }
+
+    function applySupportAuras(){
+      const supports = state.characters.filter(c => c.state === 'alive' && c.role === 'support');
+      for (const support of supports){
+        for (const ally of state.characters){
+          if (ally.state !== 'alive') continue;
+          if (ally.id === support.id) continue;
+          if (ally.role !== 'damage') continue;
+          if (dist(support, ally) <= support.range){
+            ally.buffs.damageAmp = Math.max(ally.buffs.damageAmp || 0, support.buffDamageAmp || 0);
+            ally.buffs.rateAmp = Math.max(ally.buffs.rateAmp || 0, support.buffRateAmp || 0);
+          }
+        }
+      }
+    }
+
+    function getEffectiveDamage(c){
+      return c.damage * (1 + ((c.buffs && c.buffs.damageAmp) || 0));
+    }
+
+    function getEffectiveAttackRate(c){
+      return c.attackRate * (1 + ((c.buffs && c.buffs.rateAmp) || 0));
+    }
+
+    function updateCharacters(dt){
+      resetTemporaryBuffs();
+      applySupportAuras();
+      for (const c of state.characters){
+        if (c.hitFlash > 0) c.hitFlash -= dt;
+        if (c.attackAnim > 0) c.attackAnim -= dt;
+        if (c.state !== 'alive') continue;
+        c.nextAttack -= dt;
+        if (c.role === 'healer') updateHealer(c);
+        else if (c.role === 'support') updateSupport(c);
+        else if (c.role === 'sacrificer') updateSacrificer(c);
+        else if (c.role === 'installer') updateInstaller(c);
+        else if (c.role === 'summoner') updateSummoner(c);
+        else updateAttacker(c);
+      }
+    }
+
+    function updateAttacker(c){
+      const target = (c.attackType === 'bomb' || c.attackType === 'fireBomb') ? densestEnemyInRange(c) : frontMostEnemyInRange(c);
+      c.targetId = target ? target.id : null;
+      if (target && c.nextAttack <= 0){
+        if (c.attackType === 'bomb' || c.attackType === 'fireBomb'){
+          spawnBombProjectile(c, target);
+        } else if (c.attackType === 'magic'){
+          spawnMagicProjectile(c, target);
+        } else {
+          spawnProjectile('player_arrow', c, target, getEffectiveDamage(c), c.projectileSpeed, c.job || c.typeId);
+        }
+        c.nextAttack = 1 / Math.max(0.01, getEffectiveAttackRate(c));
+        c.attackAnim = 0.16;
+      }
+    }
+
+    function updateInstaller(c){
+      c.targetId = null;
+      if (c.nextAttack > 0) return;
+      placeMine(c);
+      c.nextAttack = 1 / c.installRate;
+      c.attackAnim = 0.22;
+    }
+
+    function updateHealer(c){
+      const target = findHealTarget(c);
+      c.targetId = target ? target.id : null;
+      if (target && c.nextAttack <= 0){
+        spawnProjectile('heal_orb', c, target, c.healAmount, c.projectileSpeed, 'heal_orb');
+        c.nextAttack = 1 / c.healRate;
+        c.attackAnim = 0.18;
+        createSpark(c.x, c.y - 8, 5, '#fff0a8');
+      }
+    }
+
+    function updateSupport(c){
+      updateHealer(c);
+    }
+
+    function updateSacrificer(c){
+      const target = frontMostEnemyInRange(c);
+      c.targetId = target ? target.id : null;
+      if (!target || c.nextAttack > 0) return;
+      const sacrificeTarget = findSacrificeTarget(c);
+      if (!sacrificeTarget) return;
+      sacrificeTarget.hp = Math.max(1, sacrificeTarget.hp - c.sacrificeAmount);
+      sacrificeTarget.hitFlash = 0.18;
+      spawnFloatingText(sacrificeTarget.x, sacrificeTarget.y - 34, `-${c.sacrificeAmount}`, '#b83252');
+      createSpark(sacrificeTarget.x, sacrificeTarget.y - 8, 8, '#9b2f5c');
+      spawnProjectile('fallen_bolt', c, target, c.damage, c.projectileSpeed, 'fallen_priest');
+      c.nextAttack = 1 / Math.max(0.01, c.attackRate);
+      c.attackAnim = 0.22;
+      createSpark(c.x, c.y - 8, 8, '#8b1e3f');
+    }
+
+    function findSacrificeTarget(c){
+      const candidates = state.characters
+        .filter(ally => ally.state === 'alive')
+        .filter(ally => ally.id !== c.id)
+        .filter(ally => dist(c, ally) <= c.sacrificeRange)
+        .filter(ally => ally.hp > ally.maxHp * 0.35);
+      if (candidates.length){
+        return candidates.sort((a, b) => (b.hp / b.maxHp) - (a.hp / a.maxHp))[0];
+      }
+      const summonCandidates = state.summons
+        .filter(s => s.state === 'alive')
+        .filter(s => dist(c, s) <= c.sacrificeRange)
+        .filter(s => s.hp > Math.max(1, s.maxHp * 0.35));
+      if (summonCandidates.length){
+        return summonCandidates.sort((a, b) => (b.hp / b.maxHp) - (a.hp / a.maxHp))[0];
+      }
+      if (c.hp > c.maxHp * 0.35) return c;
+      return null;
+    }
+
+    function findHealTarget(healer){
+      let best = null;
+      let bestRatio = Infinity;
+      // 캐릭터를 우선 회복하고, 회복할 캐릭터가 없을 때만 소환수를 회복한다.
+      for (const c of state.characters){
+        if (c.state !== 'alive') continue;
+        if (c.hp >= c.maxHp) continue;
+        if (dist(healer, c) > healer.range) continue;
+        const ratio = c.hp / c.maxHp;
+        if (ratio < bestRatio){ best = c; bestRatio = ratio; }
+      }
+      if (best) return best;
+      for (const summon of state.summons){
+        if (summon.state !== 'alive') continue;
+        if (summon.hp >= summon.maxHp) continue;
+        if (dist(healer, summon) > healer.range) continue;
+        const ratio = summon.hp / summon.maxHp;
+        if (ratio < bestRatio){ best = summon; bestRatio = ratio; }
+      }
+      return best;
+    }
+
+    function updateSummoner(c){
+      const owned = state.summons.filter(s => s.ownerId === c.id && s.state === 'alive');
+      if (owned.length >= c.maxSummons) return;
+      if (c.nextAttack > 0) return;
+      spawnMercenary(c);
+      c.nextAttack = c.summonCooldown || 3.5;
+      c.attackAnim = 0.18;
+      createSpark(c.x, c.y - 10, 8, '#d9c27a');
+    }
+
+    function getSummonSpawnPoint(c){
+      const y = c.y < GAME.road.y ? GAME.road.top + 35 : GAME.road.bottom - 35;
+      const x = clamp(c.x + rand(-42, 42), 40, GAME.width - 40);
+      return { x, y: clamp(y, GAME.road.top + 20, GAME.road.bottom - 20) };
+    }
+
+    function getSummonRadius(c){
+      if (c.summonStyle === 'elite') return 14;
+      if (c.summonStyle === 'rabble') return 8;
+      if (c.summonStyle === 'rotation') return 10;
+      return 10;
+    }
+
+    function spawnMercenary(c){
+      const p = getSummonSpawnPoint(c);
+      state.summons.push({
+        id: nowId('summon'), ownerId: c.id, name: c.summonName || '잡졸 용병', style: c.summonStyle || 'basic',
+        x: p.x, y: p.y, hp: c.summonHp, maxHp: c.summonHp,
+        damage: c.summonDamage, attackRate: c.summonAttackRate, moveSpeed: c.summonMoveSpeed,
+        aggroRange: c.summonAggroRange, engageSlowFactor: c.engageSlowFactor || 0.18,
+        radius: getSummonRadius(c), state: 'alive', targetEnemyId: null, engagedEnemyId: null,
+        nextAttack: 0, retargetTimer: 0, lastHitTime: 0, hitFlash: 0, attackAnim: 0,
+      });
+      createDust(p.x, p.y, 5);
+      createSpark(p.x, p.y, 8, '#d9c27a');
+    }
+
+    function clearEngagement(summon, enemy){
+      if (enemy && enemy.engagedBy === summon?.id){
+        enemy.engagedBy = null;
+        enemy.engageSlowFactor = 1;
+      }
+      if (summon && enemy && summon.engagedEnemyId === enemy.id){
+        summon.engagedEnemyId = null;
+      }
+    }
+
+    function clearEngagementForEnemy(enemy){
+      if (!enemy) return;
+      const summon = findSummonById(enemy.engagedBy);
+      if (summon && summon.engagedEnemyId === enemy.id) summon.engagedEnemyId = null;
+      enemy.engagedBy = null;
+      enemy.engageSlowFactor = 1;
+    }
+
+    function removeSummonsByOwner(ownerId){
+      for (const summon of state.summons){
+        if (summon.ownerId === ownerId) killSummon(summon, false);
+      }
+      state.summons = state.summons.filter(s => s.state === 'alive');
+    }
+
+    function updateSummons(dt){
+      for (const summon of state.summons){
+        if (summon.hitFlash > 0) summon.hitFlash -= dt;
+        if (summon.attackAnim > 0) summon.attackAnim -= dt;
+        if (summon.state !== 'alive') continue;
+        summon.nextAttack -= dt;
+        summon.retargetTimer -= dt;
+        updateSummonTarget(summon);
+        updateSummonMovementAndCombat(summon, dt);
+      }
+      state.summons = state.summons.filter(s => s.state === 'alive');
+    }
+
+    function updateSummonTarget(summon){
+      const current = findEnemyById(summon.targetEnemyId);
+      if (current && current.hp > 0 && dist(summon, current) <= summon.aggroRange * 1.4) return;
+      if (summon.retargetTimer > 0) return;
+      summon.retargetTimer = 0.16;
+      let best = null;
+      let bestD = Infinity;
+      for (const enemy of state.enemies){
+        if (enemy.hp <= 0) continue;
+        const d = dist(summon, enemy);
+        if (d <= summon.aggroRange && d < bestD){ best = enemy; bestD = d; }
+      }
+      summon.targetEnemyId = best ? best.id : null;
+      if (!best && summon.engagedEnemyId){
+        const enemy = findEnemyById(summon.engagedEnemyId);
+        clearEngagement(summon, enemy);
+      }
+    }
+
+    function moveToward(obj, x, y, speed, dt){
+      const dx = x - obj.x;
+      const dy = y - obj.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const step = Math.min(d, speed * dt);
+      obj.x += (dx / d) * step;
+      obj.y += (dy / d) * step;
+    }
+
+    function idleSummonNearRoad(summon, dt){
+      const homeY = clamp(summon.y, GAME.road.top + 22, GAME.road.bottom - 22);
+      moveToward(summon, summon.x, homeY, 22, dt);
+    }
+
+    function updateSummonMovementAndCombat(summon, dt){
+      const target = findEnemyById(summon.targetEnemyId);
+      if (!target || target.hp <= 0){ idleSummonNearRoad(summon, dt); return; }
+      const d = dist(summon, target);
+      const engageRange = summon.radius + target.radius + 8;
+      if (d > engageRange){
+        if (summon.engagedEnemyId){
+          const oldEnemy = findEnemyById(summon.engagedEnemyId);
+          clearEngagement(summon, oldEnemy);
+        }
+        moveToward(summon, target.x, target.y, summon.moveSpeed, dt);
+        summon.y = clamp(summon.y, GAME.road.top + 8, GAME.road.bottom - 8);
+        return;
+      }
+      target.engagedBy = summon.id;
+      target.engageSlowFactor = summon.engageSlowFactor;
+      summon.engagedEnemyId = target.id;
+      if (summon.nextAttack <= 0){
+        damageEnemy(target, summon.damage, summon.ownerId);
+        summon.nextAttack = 1 / Math.max(0.01, summon.attackRate);
+        summon.attackAnim = 0.16;
+        createSpark(target.x, target.y, 4, '#d8c27a');
+      }
+    }
+
+    function damageAlly(target, amount){
+      if (!target) return;
+      if (target.ownerId) damageSummon(target, amount);
+      else damageCharacter(target, amount);
+    }
+
+    function damageSummon(summon, amount){
+      if (!summon || summon.state !== 'alive') return;
+      summon.hp -= amount;
+      summon.hitFlash = 0.22;
+      createSpark(summon.x, summon.y - 8, 4, '#ff776c');
+      if (summon.hp <= 0) killSummon(summon);
+    }
+
+    function killSummon(summon, effect = true){
+      if (!summon || summon.state !== 'alive') return;
+      summon.state = 'dead';
+      const enemy = findEnemyById(summon.engagedEnemyId);
+      clearEngagement(summon, enemy);
+      if (effect){
+        createDust(summon.x, summon.y, 8);
+        createSpark(summon.x, summon.y, 7, '#cbb77a');
+      }
+    }
+
+    function findNearestAttackableAlly(enemy, range){
+      let best = null;
+      let bestD = Infinity;
+      for (const c of state.characters){
+        if (c.state !== 'alive') continue;
+        const d = dist(enemy, c);
+        if (d <= range && d < bestD){ best = c; bestD = d; }
+      }
+      for (const summon of state.summons){
+        if (summon.state !== 'alive') continue;
+        const d = dist(enemy, summon);
+        if (d <= range && d < bestD){ best = summon; bestD = d; }
+      }
+      return best;
+    }
+
+    function findArcherGoblinTarget(enemy){
+      const char = nearestAliveCharacter(enemy, enemy.attackRange);
+      if (char) return char;
+      let bestEngaged = null;
+      let bestD = Infinity;
+      for (const summon of state.summons){
+        if (summon.state !== 'alive') continue;
+        if (!summon.engagedEnemyId) continue;
+        const d = dist(enemy, summon);
+        if (d <= enemy.attackRange && d < bestD){ bestEngaged = summon; bestD = d; }
+      }
+      if (bestEngaged) return bestEngaged;
+      return findNearestAttackableAlly(enemy, enemy.attackRange);
+    }
+
+    function updateEnemies(dt){
+      for (const e of state.enemies){
+        if (e.mark){
+          e.mark.duration -= dt;
+          if (e.mark.duration <= 0) e.mark = null;
+        }
+        if (e.slow){
+          e.slow.duration -= dt;
+          if (e.slow.duration <= 0) e.slow = null;
+        }
+        if (e.burn){
+          e.burn.duration -= dt;
+          e.burn.tickTimer -= dt;
+          if (e.burn.tickTimer <= 0){
+            damageEnemy(e, e.burn.damagePerTick, e.burn.sourceId);
+            e.burn.tickTimer += e.burn.tickInterval;
+          }
+          if (e.burn.duration <= 0) e.burn = null;
+        }
+        if (e.hitFlash > 0) e.hitFlash -= dt;
+        if (e.attackAnim > 0) e.attackAnim -= dt;
+        e.nextAttack -= dt;
+        e.speedMod = 1;
+
+        if (e.typeId === 'ogre_boss') updateOgreBoss(e, dt);
+        else if (e.typeId === 'goblin_sword' || e.typeId === 'goblin_shield' || e.typeId === 'goblin_cavalry' || e.typeId === 'goblin_cart') updateSwordGoblin(e, dt);
+        else if (e.typeId === 'goblin_archer') updateArcherGoblin(e, dt);
+
+        if (e.x >= GAME.road.endX && !e.reached){
+          e.reached = true;
+          state.lives -= 1;
+          createSpark(GAME.width - 20, e.y, 10, '#d9594c');
+          if (state.lives <= 0){
+            state.lives = 0;
+            state.gameOver = true;
+            state.running = false;
+            showMessage('방어 실패\n고블린 대군이 활주로를 돌파했습니다.');
+          }
+        }
+      }
+      state.enemies = state.enemies.filter(e => !e.reached && e.hp > 0);
+    }
+
+    function getEnemyMoveFactor(e){
+      let factor = e.engagedBy ? Math.max(0.1, e.engageSlowFactor || 0.2) : 1;
+      if (e.slow) factor *= Math.max(0.05, 1 - (e.slow.amount || 0));
+      return factor;
+    }
+
+    function findNearestSummonTarget(enemy, range){
+      let best = null;
+      let bestD = Infinity;
+      for (const summon of state.summons){
+        if (summon.state !== 'alive') continue;
+        const d = dist(enemy, summon);
+        if (d <= range && d < bestD){ best = summon; bestD = d; }
+      }
+      return best;
+    }
+
+    function findOgreRiderTarget(ogre){
+      let best = null;
+      let bestD = Infinity;
+      for (const c of state.characters){
+        if (c.state !== 'alive') continue;
+        const d = dist(ogre, c);
+        if (d <= ogre.riderRange && d < bestD){ best = c; bestD = d; }
+      }
+      return best;
+    }
+
+    function updateOgreBoss(e, dt){
+      // 지게 위 아처 고블린 2마리는 오우거가 살아있는 동안 캐릭터를 원거리 공격한다.
+      if (e.riderCooldowns && e.riderCooldowns.length){
+        for (let i = 0; i < e.riderCooldowns.length; i++){
+          e.riderCooldowns[i] -= dt;
+          if (e.riderCooldowns[i] <= 0){
+            const target = findOgreRiderTarget(e);
+            if (target){
+              const riderSource = { id: e.id, x: e.x - 10 + i * 20, y: e.y - 52 };
+              spawnProjectile('ogre_arrow', riderSource, target, e.riderDamage, e.riderProjectileSpeed, 'ogre_arrow');
+              e.riderCooldowns[i] = 1 / Math.max(0.01, e.riderAttackRate || 0.55) + i * 0.18;
+              e.attackAnim = 0.18;
+            } else {
+              e.riderCooldowns[i] = 0.25;
+            }
+          }
+        }
+      }
+
+      // 본체는 근처 소환수를 우선 공격한다. 없으면 느리게 전진한다.
+      const target = findNearestSummonTarget(e, e.detectRange || 100);
+      if (target){
+        e.targetId = target.id;
+        const d = dist(e, target);
+        if (d <= e.attackRange){
+          e.speedMod = 0.28;
+          if (e.nextAttack <= 0){
+            damageSummon(target, e.damage);
+            e.nextAttack = 1 / Math.max(0.01, e.attackRate || 0.45);
+            e.attackAnim = 0.32;
+            createSpark(target.x, target.y - 8, 8, '#ff9a70');
+          }
+          e.x += e.baseSpeed * e.speedMod * getEnemyMoveFactor(e) * dt;
+        } else {
+          const dx = target.x - e.x;
+          const dy = target.y - e.y;
+          const len = Math.hypot(dx, dy) || 1;
+          e.x += (dx / len) * e.baseSpeed * 0.18 * dt;
+          e.y += (dy / len) * e.baseSpeed * 0.18 * dt;
+          e.y = clamp(e.y, GAME.road.top - 30, GAME.road.bottom + 30);
+          e.x += e.baseSpeed * 0.55 * getEnemyMoveFactor(e) * dt;
+        }
+      } else {
+        e.targetId = null;
+        e.x += e.baseSpeed * getEnemyMoveFactor(e) * dt;
+      }
+      maybeDust(e, dt);
+    }
+
+    function updateSwordGoblin(e, dt){
+      const engagedSummon = e.engagedBy ? findSummonById(e.engagedBy) : null;
+      const target = (engagedSummon && engagedSummon.state === 'alive') ? engagedSummon : findNearestAttackableAlly(e, e.detectRange);
+      if (target){
+        e.targetId = target.id;
+        const d = dist(e, target);
+        if (d <= e.attackRange){
+          const fightingSummon = !!target.ownerId;
+          e.speedMod = fightingSummon ? getEnemyMoveFactor(e) : 0;
+          if (e.nextAttack <= 0){
+            damageAlly(target, e.damage);
+            e.nextAttack = 1 / e.attackRate;
+            e.attackAnim = 0.22;
+          }
+          if (fightingSummon) e.x += e.baseSpeed * e.speedMod * dt;
+        } else {
+          const dx = target.x - e.x;
+          const dy = target.y - e.y;
+          const len = Math.hypot(dx, dy) || 1;
+          e.x += (dx / len) * e.baseSpeed * 0.22 * dt;
+          e.y += (dy / len) * e.baseSpeed * 0.22 * dt;
+          e.y = clamp(e.y, GAME.road.top - 22, GAME.road.bottom + 22);
+          const slow = getEnemyMoveFactor(e);
+          e.x += e.baseSpeed * 0.48 * slow * dt;
+        }
+      } else {
+        e.targetId = null;
+        const slow = getEnemyMoveFactor(e);
+        e.x += e.baseSpeed * slow * dt;
+      }
+      maybeDust(e, dt);
+    }
+
+    function updateArcherGoblin(e, dt){
+      const target = findArcherGoblinTarget(e);
+      if (target){
+        e.targetId = target.id;
+        e.speedMod = 0.54;
+        if (e.nextAttack <= 0){
+          spawnProjectile('enemy_arrow', e, target, e.damage, e.projectileSpeed, 'enemy_arrow');
+          e.nextAttack = 1 / e.attackRate;
+          e.attackAnim = 0.18;
+        }
+      } else {
+        e.targetId = null;
+      }
+      const slow = getEnemyMoveFactor(e);
+      e.x += e.baseSpeed * e.speedMod * slow * dt;
+      maybeDust(e, dt);
+    }
+
+    function damageCharacter(character, amount){
+      if (!character || character.state !== 'alive') return;
+      character.hp -= amount;
+      character.hitFlash = 0.28;
+      createSpark(character.x, character.y - 12, 5, '#ff776c');
+      if (character.hp <= 0){
+        removeDeadCharacter(character);
+      }
+    }
+
+    function healCharacter(character, amount){
+      if (!character || character.state !== 'alive') return;
+      const before = character.hp;
+      character.hp = Math.min(character.maxHp, character.hp + amount);
+      const healed = character.hp - before;
+      if (healed > 0){
+        createSpark(character.x, character.y - 18, 9, '#b8ffd7');
+        spawnFloatingText(character.x, character.y - 34, `+${Math.round(healed)}`, '#58d982');
+      }
+    }
+
+    function spawnFloatingText(x, y, text, color){
+      state.particles.push({ type:'text', text, x, y, vx:0, vy:-24, r:0, life:0.85, maxLife:0.85, color });
+    }
+
+    function damageEnemy(enemy, amount, sourceId = null){
+      if (!enemy || enemy.hp <= 0 || !(amount > 0)) return 0;
+      let finalDamage = amount;
+      if (enemy.mark) finalDamage *= 1 + enemy.mark.damageAmp;
+      const actualDamage = Math.min(enemy.hp, finalDamage);
+      enemy.hp = Math.max(0, enemy.hp - finalDamage);
+      if (sourceId) recordDamage(sourceId, actualDamage);
+      enemy.hitFlash = 0.12;
+      createSpark(enemy.x, enemy.y, 4, enemy.mark ? '#ff9ba8' : '#fff0a8');
+      if (enemy.hp <= 0){
+        clearEngagementForEnemy(enemy);
+        if (enemy.typeId === 'goblin_cart' && !enemy.didSplit){
+          enemy.didSplit = true;
+          splitGoblinCart(enemy);
+        }
+        state.kills++;
+        state.gold += enemy.reward;
+        createDust(enemy.x, enemy.y, enemy.typeId === 'ogre_boss' ? 24 : (enemy.typeId === 'goblin_cart' ? 14 : 8));
+      }
+      return actualDamage;
+    }
+
+    function applyMark(enemy, source){
+      if (!enemy || !source || !source.markDuration) return;
+      enemy.mark = {
+        sourceId: source.id,
+        duration: source.markDuration,
+        damageAmp: source.markDamageAmp || 0,
+      };
+      createSpark(enemy.x, enemy.y - enemy.radius - 6, 8, '#ff5568');
+    }
+
+    function spawnProjectile(type, source, target, damage, speed, style = null){
+      state.projectiles.push({
+        id: nowId('proj'),
+        type,
+        x: source.x,
+        y: source.y - (type === 'player_arrow' || type === 'heal_orb' ? 8 : 0),
+        targetId: target.id,
+        targetKind: (type === 'player_arrow' || type === 'fallen_bolt') ? 'enemy' : (target.ownerId ? 'summon' : 'character'),
+        damage,
+        speed,
+        life: 2.2,
+        angle: Math.atan2(target.y - source.y, target.x - source.x),
+        style,
+        sourceId: source.id,
+      });
+    }
+
+
+    function spawnMagicProjectile(source, target){
+      state.projectiles.push({
+        id: nowId('proj'), type: 'magic', element: source.magicElement || 'arcane',
+        x: source.x, y: source.y - 8, targetId: target.id, targetKind: 'enemy',
+        damage: getEffectiveDamage(source), speed: source.projectileSpeed, life: 2.4,
+        angle: Math.atan2(target.y - source.y, target.x - source.x),
+        style: source.job || source.typeId, sourceId: source.id,
+      });
+    }
+
+    function spawnBombProjectile(source, target){
+      state.projectiles.push({
+        id: nowId('proj'),
+        type: source.attackType === 'fireBomb' ? 'fire_bomb' : 'bomb',
+        x: source.x,
+        y: source.y - 6,
+        targetX: target.x,
+        targetY: target.y,
+        targetId: target.id,
+        targetKind: 'point',
+        damage: getEffectiveDamage(source),
+        speed: source.projectileSpeed,
+        life: 3.2,
+        angle: Math.atan2(target.y - source.y, target.x - source.x),
+        style: source.job || source.typeId,
+        sourceId: source.id,
+        aoeRadius: source.aoeRadius || 50,
+        fireZoneRadius: source.fireZoneRadius || 0,
+        fireZoneDps: source.fireZoneDps || 0,
+        fireZoneDuration: source.fireZoneDuration || 0,
+      });
+    }
+
+    function updateProjectiles(dt){
+      for (const p of state.projectiles){
+        p.life -= dt;
+        if (p.targetKind === 'point'){
+          const dx = p.targetX - p.x;
+          const dy = p.targetY - p.y;
+          const d = Math.hypot(dx, dy) || 1;
+          p.angle = Math.atan2(dy, dx);
+          const step = p.speed * dt;
+          if (d <= step + 6){
+            p.x = p.targetX;
+            p.y = p.targetY;
+            explodeAt(p.x, p.y, p.aoeRadius, p.damage, p.style === 'heavy_bomber' ? 'heavy' : (p.type === 'fire_bomb' ? 'fire' : 'bomb'), p.sourceId);
+            if (p.type === 'fire_bomb') createFireZone(p.x, p.y, p.fireZoneRadius, p.fireZoneDps, p.fireZoneDuration, p.sourceId);
+            p.dead = true;
+          } else {
+            p.x += (dx / d) * step;
+            p.y += (dy / d) * step;
+          }
+        } else {
+          const target = p.targetKind === 'enemy' ? findEnemyById(p.targetId) : (p.targetKind === 'summon' ? findSummonById(p.targetId) : findCharacterById(p.targetId));
+          if (!target || target.hp <= 0 || target.state === 'dead'){
+            p.dead = true;
+            continue;
+          }
+          const dx = target.x - p.x;
+          const dy = target.y - p.y;
+          const d = Math.hypot(dx, dy) || 1;
+          p.angle = Math.atan2(dy, dx);
+          const step = p.speed * dt;
+          if (d <= step + 8){
+            p.x = target.x;
+            p.y = target.y;
+            if (p.type === 'heal_orb') {
+              healCharacter(target, p.damage);
+            } else if (p.targetKind === 'enemy') {
+              const source = findCharacterById(p.sourceId);
+              damageEnemy(target, p.damage, p.sourceId);
+              if (source && source.job === 'mark_archer' && target.hp > 0) applyMark(target, source);
+              if (p.type === 'magic' && source && target.hp > 0){
+                if (p.element === 'ice') applySlow(target, source);
+                else if (p.element === 'lightning') applyChainLightning(target, source, p.damage);
+                else if (p.element === 'fire') applyBurn(target, source);
+              }
+            } else {
+              damageAlly(target, p.damage);
+            }
+            p.dead = true;
+          } else {
+            p.x += (dx / d) * step;
+            p.y += (dy / d) * step;
+          }
+        }
+        if (p.life <= 0) p.dead = true;
+      }
+      state.projectiles = state.projectiles.filter(p => !p.dead);
+    }
+
+    function applySlow(enemy, source){
+      if (!enemy || !source || !source.slowAmount) return;
+      enemy.slow = { amount: Math.max(enemy.slow?.amount || 0, source.slowAmount), duration: source.slowDuration || 0 };
+      createSpark(enemy.x, enemy.y + enemy.radius + 2, 5, '#9eeaff');
+    }
+
+    function applyBurn(enemy, source){
+      if (!enemy || !source || !source.burnDamagePerTick) return;
+      if (!enemy.burn){
+        enemy.burn = { sourceId: source.id, damagePerTick: source.burnDamagePerTick, tickInterval: source.burnTickInterval || 0.5, duration: source.burnDuration || 0, tickTimer: source.burnTickInterval || 0.5 };
+      } else {
+        if ((source.burnDamagePerTick || 0) >= (enemy.burn.damagePerTick || 0)) enemy.burn.sourceId = source.id;
+        enemy.burn.damagePerTick = Math.max(enemy.burn.damagePerTick || 0, source.burnDamagePerTick);
+        enemy.burn.tickInterval = source.burnTickInterval || enemy.burn.tickInterval || 0.5;
+        enemy.burn.duration = source.burnDuration || enemy.burn.duration || 0;
+        enemy.burn.tickTimer = Math.min(enemy.burn.tickTimer || enemy.burn.tickInterval, enemy.burn.tickInterval);
+      }
+      createSpark(enemy.x, enemy.y - enemy.radius - 2, 5, '#ff7b2c');
+    }
+
+    function applyChainLightning(primary, source, baseDamage){
+      if (!primary || !source || !source.chainCount) return;
+      let current = primary;
+      const hitIds = new Set([primary.id]);
+      for (let i = 0; i < source.chainCount; i++){
+        let best = null;
+        let bestD = Infinity;
+        for (const enemy of state.enemies){
+          if (enemy.hp <= 0 || hitIds.has(enemy.id)) continue;
+          const d = dist(current, enemy);
+          if (d <= source.chainRange && d < bestD){ best = enemy; bestD = d; }
+        }
+        if (!best) break;
+        hitIds.add(best.id);
+        state.lightningEffects.push({ id: nowId('lightning'), x1: current.x, y1: current.y, x2: best.x, y2: best.y, age:0, duration:0.16 });
+        damageEnemy(best, baseDamage * source.chainDamageRatio, source.id);
+        createSpark(best.x, best.y, 6, '#f6d85b');
+        current = best;
+      }
+    }
+
+    function dealAreaDamage(x, y, radius, damage, sourceId = null){
+      for (const enemy of state.enemies){
+        if (enemy.hp > 0 && Math.hypot(enemy.x - x, enemy.y - y) <= radius){
+          damageEnemy(enemy, damage, sourceId);
+        }
+      }
+    }
+
+    function explodeAt(x, y, radius, damage, style = 'bomb', sourceId = null){
+      dealAreaDamage(x, y, radius, damage, sourceId);
+      state.explosions.push({ id: nowId('explosion'), x, y, radius, age:0, duration: style === 'heavy' ? 0.52 : 0.36, style });
+      createSpark(x, y, style === 'heavy' ? 26 : 16, style === 'fire' ? '#ff7b2c' : '#ffb347');
+      createDust(x, y, style === 'heavy' ? 18 : 10);
+    }
+
+    function createFireZone(x, y, radius, dps, duration, sourceId){
+      if (!radius || !dps || !duration) return;
+      state.fireZones.push({ id: nowId('fire'), x, y, radius, dps, duration, age:0, sourceId });
+    }
+
+    function placeMine(c){
+      const minesByOwner = state.mines.filter(m => m.ownerId === c.id);
+      if (Number.isFinite(c.maxMines) && c.maxMines > 0 && minesByOwner.length >= c.maxMines){
+        const oldest = minesByOwner.reduce((a,b) => a.age > b.age ? a : b);
+        oldest.dead = true;
+      }
+      let x = 0, y = 0;
+      for (let tries = 0; tries < 18; tries++){
+        x = clamp(rand(c.x - c.range, c.x + c.range), 40, GAME.width - 40);
+        y = rand(GAME.road.top + 20, GAME.road.bottom - 20);
+        if (Math.hypot(x - c.x, y - c.y) <= c.range) break;
+      }
+      state.mines.push({
+        id: nowId('mine'), ownerId: c.id, x, y, damage: c.mineDamage,
+        explosionRadius: c.mineRadius, triggerRadius: c.triggerRadius,
+        duration: c.mineDuration, age: 0,
+      });
+      createSpark(c.x, c.y, 6, '#f0bf3f');
+    }
+
+    function explodeMine(mine){
+      explodeAt(mine.x, mine.y, mine.explosionRadius, mine.damage, 'mine', mine.ownerId);
+      mine.dead = true;
+    }
+
+    function updateFireZones(dt){
+      for (const zone of state.fireZones){
+        zone.age += dt;
+        for (const enemy of state.enemies){
+          if (enemy.hp > 0 && Math.hypot(enemy.x - zone.x, enemy.y - zone.y) <= zone.radius){
+            damageEnemy(enemy, zone.dps * dt, zone.sourceId);
+          }
+        }
+      }
+      state.fireZones = state.fireZones.filter(z => z.age < z.duration);
+    }
+
+    function updateMines(dt){
+      for (const mine of state.mines){
+        mine.age += dt;
+        if (Number.isFinite(mine.duration) && mine.age >= mine.duration) mine.dead = true;
+        if (!mine.dead){
+          const triggered = state.enemies.find(e => e.hp > 0 && Math.hypot(e.x - mine.x, e.y - mine.y) <= mine.triggerRadius);
+          if (triggered) explodeMine(mine);
+        }
+      }
+      state.mines = state.mines.filter(m => !m.dead);
+    }
+
+    function updateExplosions(dt){
+      for (const ex of state.explosions) ex.age += dt;
+      state.explosions = state.explosions.filter(ex => ex.age < ex.duration);
+    }
+
+    function updateLightningEffects(dt){
+      for (const fx of state.lightningEffects) fx.age += dt;
+      state.lightningEffects = state.lightningEffects.filter(fx => fx.age < fx.duration);
+    }
+
+    function maybeDust(e, dt){
+      if (Math.random() < 1.8 * dt){
+        createDust(e.x - e.radius, e.y + e.radius * 0.8, 1);
+      }
+    }
+
+    function createDust(x, y, count){
+      for (let i = 0; i < count; i++){
+        state.particles.push({
+          type:'dust',
+          x:x + rand(-8,8), y:y + rand(-6,6),
+          vx:rand(-14,2), vy:rand(-12,4),
+          r:rand(2,5), life:rand(0.35,0.85), maxLife:0.85,
+          color:'rgba(185,151,103,.45)'
+        });
+      }
+    }
+
+    function createSpark(x, y, count, color = '#fff1a6'){
+      for (let i = 0; i < count; i++){
+        state.particles.push({
+          type:'spark',
+          x:x + rand(-6,6), y:y + rand(-6,6),
+          vx:rand(-45,45), vy:rand(-45,45),
+          r:rand(1.5,3.5), life:rand(0.22,0.48), maxLife:0.48,
+          color
+        });
+      }
+    }
+
+    function updateParticles(dt){
+      for (const p of state.particles){
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= Math.pow(0.96, dt * 60);
+        p.vy *= Math.pow(0.96, dt * 60);
+      }
+      state.particles = state.particles.filter(p => p.life > 0);
+    }
+
+    function checkWaveClear(){
+      if (!state.waveActive) return;
+      if (state.spawnQueue.length === 0 && state.enemies.length === 0 && state.projectiles.filter(p => p.targetKind === 'enemy' || p.targetKind === 'point').length === 0){
+        state.waveActive = false;
+        state.wave++;
+        const bonus = 20 + state.wave * 5;
+        state.gold += bonus;
+        state.autoWaveCountdown = 4.0;
+        showBanner(`WAVE CLEAR — 보급 +${bonus}G / 다음 웨이브 자동 준비`);
+        updateUi();
+      }
+    }
+
+    function getEffectiveGameSpeed(){
+      return state.adminSpeed5 ? 5 : state.speed;
+    }
+
+    function update(dt){
+      if (!state.running || state.gameOver || state.victory) return;
+      dt *= getEffectiveGameSpeed();
+      updateAutoWave(dt);
+      updateSpawning(dt);
+      updateCharacters(dt);
+      updateSummons(dt);
+      updateEnemies(dt);
+      updateProjectiles(dt);
+      updateFireZones(dt);
+      updateMines(dt);
+      updateExplosions(dt);
+      updateLightningEffects(dt);
+      updateParticles(dt);
+      checkWaveClear();
+      uiTimer -= dt;
+      if (uiTimer <= 0){ updateUi(); uiTimer = 0.12; }
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,GAME.width,GAME.height);
+      drawBackground();
+      drawFireZones();
+      drawMines();
+      drawSlots();
+      drawRange();
+      drawCharacters();
+      // y좌표 기준으로 그려야 겹침이 자연스러움.
+      const actors = [...state.summons, ...state.enemies].sort((a,b) => a.y - b.y);
+      for (const actor of actors){
+        if (actor.ownerId) drawSummon(actor);
+        else drawEnemy(actor);
+      }
+      drawProjectiles();
+      drawRangeForeground();
+      drawExplosions();
+      drawLightningEffects();
+      drawParticles();
+      drawRoadOverlay();
+    }
+
+    function drawBackground(){
+      const g = ctx.createLinearGradient(0,0,0,GAME.height);
+      g.addColorStop(0,'#e6f2ce');
+      g.addColorStop(1,'#c8df9e');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,GAME.width,GAME.height);
+
+      // 풀밭 점묘
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      for (let i = 0; i < 220; i++){
+        const x = (i * 97) % GAME.width;
+        const y = (i * 53) % GAME.height;
+        if (y > GAME.road.top - 20 && y < GAME.road.bottom + 20) continue;
+        ctx.fillStyle = i % 2 ? '#7fae55' : '#a5c978';
+        ctx.fillRect(x, y, 3, 8);
+      }
+      ctx.restore();
+
+      // 넓은 활주로
+      ctx.save();
+      ctx.fillStyle = '#76583a';
+      roundedRect(ctx, -30, GAME.road.top - 14, GAME.width + 60, GAME.road.bottom - GAME.road.top + 28, 34);
+      ctx.fill();
+      ctx.fillStyle = '#9b7650';
+      roundedRect(ctx, -40, GAME.road.top, GAME.width + 80, GAME.road.bottom - GAME.road.top, 28);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(196,154,99,.55)';
+      roundedRect(ctx, -40, GAME.road.top + 18, GAME.width + 80, 42, 22);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(80,55,32,.12)';
+      for (let i = 0; i < 70; i++){
+        const x = (i * 73) % GAME.width;
+        const y = GAME.road.top + 18 + ((i * 47) % (GAME.road.bottom - GAME.road.top - 36));
+        ctx.beginPath();
+        ctx.ellipse(x, y, 4 + (i % 5), 1.5 + (i % 3), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255,232,174,.22)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([18, 22]);
+      ctx.beginPath();
+      ctx.moveTo(0, GAME.road.y);
+      ctx.lineTo(GAME.width, GAME.road.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(38,49,63,.78)';
+      ctx.font = '900 18px Pretendard, sans-serif';
+      ctx.fillText('GREEN SKIN MARCH ROAD', 24, GAME.road.top - 24);
+      ctx.fillStyle = 'rgba(255,255,255,.70)';
+      ctx.font = '800 12px Pretendard, sans-serif';
+      ctx.fillText('넓은 y축 행군로: 고블린들이 여러 줄로 몰려옵니다.', 26, GAME.road.top - 6);
+      ctx.restore();
+    }
+
+    function drawRoadOverlay(){
+      // 화면 위쪽에 현재 전장 정보 얇게 표시
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,250,240,.78)';
+      roundedRect(ctx, 18, 18, 268, 40, 14);
+      ctx.fill();
+      ctx.fillStyle = '#34402f';
+      ctx.font = '900 14px Pretendard, sans-serif';
+      ctx.fillText(`아군 ${state.characters.filter(c => c.state === 'alive').length}명 / 소환수 ${state.summons.length}명 / 고블린 ${state.enemies.length}마리`, 34, 43);
+      ctx.restore();
+    }
+
+    function drawSlots(){
+      for (const slot of archerSlots){
+        const occupied = !!slot.occupiedBy;
+        ctx.save();
+        ctx.globalAlpha = occupied ? 0.28 : 0.88;
+        ctx.fillStyle = occupied ? '#8a7a5b' : '#ffe08a';
+        ctx.strokeStyle = occupied ? 'rgba(49,57,43,.45)' : 'rgba(105,82,38,.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(slot.x, slot.y, GAME.slotRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (!occupied){
+          ctx.fillStyle = 'rgba(80,61,30,.75)';
+          ctx.font = '900 16px serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('+', slot.x, slot.y + 1);
+        }
+        ctx.restore();
+
+        // 슬롯 번호는 배치 여부와 관계없이 유지한다. 캐릭터/투사체와 겹치지 않게 슬롯 아래에 작게 표시.
+        ctx.save();
+        ctx.globalAlpha = occupied ? 0.72 : 0.92;
+        ctx.fillStyle = occupied ? 'rgba(47,58,39,.82)' : 'rgba(78,59,28,.86)';
+        ctx.strokeStyle = 'rgba(255,255,255,.72)';
+        ctx.lineWidth = 3;
+        ctx.font = '950 13px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeText(slot.label, slot.x, slot.y + GAME.slotRadius + 13);
+        ctx.fillText(slot.label, slot.x, slot.y + GAME.slotRadius + 13);
+        ctx.restore();
+      }
+    }
+
+    function getRangeColor(selected){
+      return selected.job === 'healer' ? '126,207,255'
+        : selected.job === 'support_priest' ? '177,140,255'
+        : selected.job === 'fallen_priest' ? '139,30,63'
+        : selected.typeId === 'cleric' ? '82,201,214'
+        : selected.job === 'sharpshooter' ? '45,58,111'
+        : selected.job === 'rapid_archer' ? '61,143,82'
+        : selected.job === 'mark_archer' ? '155,47,63'
+        : selected.job === 'heavy_bomber' ? '92,64,44'
+        : selected.job === 'fire_bomber' ? '214,88,34'
+        : selected.job === 'engineer' ? '189,142,35'
+        : selected.typeId === 'bomber' ? '199,119,40'
+        : selected.job === 'elite_commander' ? '82,103,168'
+        : selected.job === 'rabble_leader' ? '123,106,58'
+        : selected.job === 'rotation_commander' ? '61,143,141'
+        : selected.job === 'frost_mage' ? '126,207,255'
+        : selected.job === 'lightning_mage' ? '246,216,91'
+        : selected.job === 'fire_mage' ? '239,106,53'
+        : selected.typeId === 'mage' ? '126,88,210'
+        : selected.typeId === 'captain' ? '118,82,146'
+        : '75,123,236';
+    }
+
+    function getSelectedAliveCharacter(){
+      return state.characters.find(c => c.id === state.selectedCharacterId && c.state === 'alive');
+    }
+
+    function drawRange(){
+      const selected = getSelectedAliveCharacter();
+      if (!selected) return;
+      const color = getRangeColor(selected);
+      ctx.save();
+      // 기존 맵을 가리지 않되, 도로 위에서도 보이도록 채움과 테두리를 조금 더 선명하게 조정.
+      ctx.fillStyle = `rgba(${color},.115)`;
+      ctx.strokeStyle = `rgba(${color},.58)`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([13, 10]);
+      ctx.beginPath();
+      ctx.arc(selected.x, selected.y, selected.range, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    function drawRangeForeground(){
+      const selected = getSelectedAliveCharacter();
+      if (!selected) return;
+      const color = getRangeColor(selected);
+      ctx.save();
+      // 몹/투사체가 많을 때도 선택 캐릭터의 사거리가 완전히 묻히지 않도록 얇은 전경 링을 한 번 더 그림.
+      ctx.globalAlpha = 0.82;
+      ctx.strokeStyle = `rgba(${color},.78)`;
+      ctx.lineWidth = 2.25;
+      ctx.setLineDash([18, 14]);
+      ctx.beginPath();
+      ctx.arc(selected.x, selected.y, selected.range, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(selected.x, selected.y, selected.range + 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCharacters(){
+      for (const c of state.characters){
+        if (c.typeId === 'cleric') drawCleric(c);
+        else if (c.typeId === 'bomber') drawBomber(c);
+        else if (c.typeId === 'captain') drawCaptain(c);
+        else if (c.typeId === 'mage') drawMage(c);
+        else drawArcher(c);
+      }
+    }
+
+    function drawCaptain(c){
+      ctx.save();
+      const dead = c.state !== 'alive';
+      if (dead) ctx.globalAlpha = 0.45;
+      if (c.hitFlash > 0){ ctx.shadowColor = '#ff5555'; ctx.shadowBlur = 18; }
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y + 17, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+      if (c.attackAnim > 0){
+        ctx.strokeStyle = 'rgba(217,194,122,.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(c.x, c.y + 2, 26 + c.attackAnim * 28, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      const bodyColor = c.job === 'elite_commander' ? '#5267a8' : c.job === 'rabble_leader' ? '#7b6a3a' : c.job === 'rotation_commander' ? '#3d8f8d' : '#765292';
+      const flagColor = c.job === 'elite_commander' ? '#dce6ff' : c.job === 'rabble_leader' ? '#b59a52' : c.job === 'rotation_commander' ? '#baf4ee' : '#e0c8ff';
+
+      ctx.strokeStyle = dead ? '#777' : '#5a432d';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 5, c.y + 10); ctx.lineTo(c.x - 12, c.y + 22);
+      ctx.moveTo(c.x + 5, c.y + 10); ctx.lineTo(c.x + 12, c.y + 22);
+      ctx.stroke();
+
+      ctx.fillStyle = dead ? '#888' : bodyColor;
+      roundedRect(ctx, c.x - 13, c.y - 5, 26, 24, 7);
+      ctx.fill();
+      ctx.fillStyle = '#3a2b1f';
+      ctx.fillRect(c.x - 14, c.y + 5, 28, 5);
+
+      ctx.fillStyle = dead ? '#999' : '#f0c28c';
+      ctx.beginPath(); ctx.arc(c.x, c.y - 17, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4b3525';
+      ctx.beginPath(); ctx.arc(c.x - 1, c.y - 22, 8, Math.PI, Math.PI * 2); ctx.fill();
+
+      // 깃발
+      ctx.strokeStyle = '#6b5132';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(c.x + 15, c.y + 18); ctx.lineTo(c.x + 15, c.y - 28); ctx.stroke();
+      ctx.fillStyle = flagColor;
+      ctx.beginPath();
+      ctx.moveTo(c.x + 16, c.y - 28); ctx.lineTo(c.x + 39, c.y - 21); ctx.lineTo(c.x + 16, c.y - 13); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = bodyColor; ctx.lineWidth = 2; ctx.stroke();
+
+      drawHpBar(c.x - 24, c.y - 36, 48, 6, c.hp, c.maxHp, true);
+      if (state.selectedCharacterId === c.id && c.state === 'alive'){
+        ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(c.x, c.y + 2, 28, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawSummon(s){
+      ctx.save();
+      if (s.hitFlash > 0){ ctx.shadowColor = '#ff6b5e'; ctx.shadowBlur = 12; }
+      const scale = s.style === 'elite' ? 1.18 : s.style === 'rabble' ? 0.78 : s.style === 'rotation' ? 0.95 : 0.9;
+      const body = s.style === 'elite' ? '#8796b8' : s.style === 'rabble' ? '#7b6a3a' : s.style === 'rotation' ? '#5ea7a4' : '#9a744d';
+      const trim = s.style === 'elite' ? '#dce6ff' : s.style === 'rabble' ? '#4d442b' : s.style === 'rotation' ? '#d8fffb' : '#d9c27a';
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.ellipse(s.x, s.y + 10 * scale, 11 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#4a3726'; ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.moveTo(s.x - 3*scale, s.y + 6*scale); ctx.lineTo(s.x - 8*scale, s.y + 15*scale);
+      ctx.moveTo(s.x + 3*scale, s.y + 6*scale); ctx.lineTo(s.x + 8*scale, s.y + 15*scale);
+      ctx.stroke();
+      ctx.fillStyle = body;
+      roundedRect(ctx, s.x - 9*scale, s.y - 6*scale, 18*scale, 18*scale, 5*scale);
+      ctx.fill();
+      ctx.fillStyle = trim;
+      ctx.fillRect(s.x - 9*scale, s.y + 1*scale, 18*scale, 3*scale);
+      ctx.fillStyle = '#f0c28c';
+      ctx.beginPath(); ctx.arc(s.x, s.y - 13*scale, 7*scale, 0, Math.PI * 2); ctx.fill();
+      if (s.style === 'elite'){
+        ctx.fillStyle = 'rgba(210,225,255,.88)';
+        ctx.beginPath(); ctx.arc(s.x - 12*scale, s.y - 2*scale, 7*scale, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#5267a8'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      const target = findEnemyById(s.targetEnemyId);
+      const angle = target ? Math.atan2(target.y - s.y, target.x - s.x) : 0;
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(angle);
+      ctx.strokeStyle = '#5b4630'; ctx.lineWidth = 3 * scale;
+      ctx.beginPath(); ctx.moveTo(9*scale, 0); ctx.lineTo(22*scale, -3*scale); ctx.stroke();
+      ctx.restore();
+      if (s.attackAnim > 0){
+        ctx.strokeStyle = 'rgba(255,228,120,.65)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 16 + s.attackAnim * 30, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (s.hp < s.maxHp || s.style === 'elite') drawHpBar(s.x - 18, s.y - 29, 36, 5, s.hp, s.maxHp, false);
+      ctx.restore();
+    }
+
+    function drawCleric(c){
+      ctx.save();
+      const dead = c.state !== 'alive';
+      if (dead) ctx.globalAlpha = 0.45;
+      if (c.hitFlash > 0){ ctx.shadowColor = '#ff5555'; ctx.shadowBlur = 18; }
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y + 17, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+      const target = c.targetId ? (c.role === 'sacrificer' ? findEnemyById(c.targetId) : findCharacterById(c.targetId)) : null;
+      const angle = target ? Math.atan2(target.y - c.y, target.x - c.x) : 0;
+      if (c.job === 'support_priest' && c.state === 'alive'){
+        ctx.save();
+        ctx.globalAlpha = 0.13;
+        ctx.fillStyle = '#b18cff';
+        ctx.beginPath(); ctx.arc(c.x, c.y, c.range, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      if (c.attackAnim > 0){
+        ctx.strokeStyle = c.job === 'fallen_priest' ? 'rgba(139,30,63,.55)' : 'rgba(255,224,120,.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(c.x, c.y, 26 + c.attackAnim * 30, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      ctx.strokeStyle = dead ? '#777' : (c.job === 'fallen_priest' ? '#4d2638' : '#e9f6ff');
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 5, c.y + 10); ctx.lineTo(c.x - 11, c.y + 22);
+      ctx.moveTo(c.x + 5, c.y + 10); ctx.lineTo(c.x + 11, c.y + 22);
+      ctx.stroke();
+
+      // 로브
+      ctx.fillStyle = dead ? '#999' : (c.job === 'healer' ? '#ffffff' : c.job === 'support_priest' ? '#f1eaff' : c.job === 'fallen_priest' ? '#4d1f35' : '#f7fbff');
+      roundedRect(ctx, c.x - 14, c.y - 5, 28, 27, 8);
+      ctx.fill();
+      ctx.strokeStyle = c.job === 'healer' ? '#7ecfff' : c.job === 'support_priest' ? '#b18cff' : c.job === 'fallen_priest' ? '#8b1e3f' : '#83d6e6';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 금색 십자가
+      ctx.strokeStyle = c.job === 'fallen_priest' ? '#d23c66' : '#e6b83e';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y + 1); ctx.lineTo(c.x, c.y + 14);
+      ctx.moveTo(c.x - 6, c.y + 7); ctx.lineTo(c.x + 6, c.y + 7);
+      ctx.stroke();
+
+      // 머리
+      ctx.fillStyle = '#ffd3ae';
+      ctx.beginPath(); ctx.arc(c.x, c.y - 18, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(c.x - 3, c.y - 20, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(c.x + 3, c.y - 20, 1.4, 0, Math.PI * 2); ctx.fill();
+
+      // 지팡이
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(angle || -0.2);
+      ctx.strokeStyle = '#b0863e';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(15, -13); ctx.lineTo(20, 18); ctx.stroke();
+      ctx.fillStyle = c.job === 'fallen_priest' ? '#ad2355' : c.job === 'support_priest' ? '#d6c4ff' : '#fff0a8';
+      ctx.beginPath(); ctx.arc(15, -14, c.job === 'healer' ? 6 : 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      drawHpBar(c.x - 24, c.y - 36, 48, 6, c.hp, c.maxHp, true);
+      if (state.selectedCharacterId === c.id && c.state === 'alive'){
+        ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(c.x, c.y + 2, 28, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawBomber(c){
+      ctx.save();
+      const dead = c.state !== 'alive';
+      if (dead) ctx.globalAlpha = 0.45;
+      if (c.hitFlash > 0){ ctx.shadowColor = '#ff5555'; ctx.shadowBlur = 18; }
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y + 17, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+      const aim = c.targetId ? findEnemyById(c.targetId) : null;
+      const angle = aim ? Math.atan2(aim.y - c.y, aim.x - c.x) : 0;
+      const bodyColor = c.job === 'heavy_bomber' ? '#5c402c' : c.job === 'fire_bomber' ? '#d65822' : c.job === 'engineer' ? '#bd8e23' : '#a65f2b';
+      const accent = c.job === 'engineer' ? '#3f3f3f' : '#2f251d';
+
+      ctx.strokeStyle = dead ? '#777' : '#5a432d';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 5, c.y + 10); ctx.lineTo(c.x - 12, c.y + 22);
+      ctx.moveTo(c.x + 5, c.y + 10); ctx.lineTo(c.x + 12, c.y + 22);
+      ctx.stroke();
+
+      ctx.fillStyle = dead ? '#888' : bodyColor;
+      roundedRect(ctx, c.x - 12, c.y - 5, 24, 23, 6);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(c.x - 13, c.y + 4, 26, 5);
+
+      // 폭탄 가방/공구 가방
+      ctx.fillStyle = c.job === 'engineer' ? '#6c5b36' : '#282523';
+      roundedRect(ctx, c.x - 21, c.y + 1, 10, 15, 4); ctx.fill();
+      ctx.strokeStyle = '#f0bf3f'; ctx.lineWidth = 2;
+      if (c.job === 'engineer'){
+        ctx.beginPath(); ctx.moveTo(c.x + 11, c.y - 3); ctx.lineTo(c.x + 22, c.y - 14); ctx.stroke();
+        ctx.fillStyle = '#9aa1a8'; ctx.fillRect(c.x + 20, c.y - 17, 8, 6);
+      } else {
+        ctx.beginPath(); ctx.arc(c.x - 17, c.y - 3, 5, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      ctx.fillStyle = dead ? '#999' : '#f0c28c';
+      ctx.beginPath(); ctx.arc(c.x, c.y - 17, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4b3525';
+      ctx.beginPath(); ctx.arc(c.x - 1, c.y - 22, 8, Math.PI, Math.PI * 2); ctx.fill();
+
+      if (c.attackAnim > 0 && c.job !== 'engineer'){
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(angle);
+        ctx.fillStyle = c.job === 'fire_bomber' ? '#ff6b2c' : '#2a2725';
+        ctx.beginPath(); ctx.arc(22, -4, c.job === 'heavy_bomber' ? 7 : 5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      drawHpBar(c.x - 24, c.y - 36, 48, 6, c.hp, c.maxHp, true);
+      if (state.selectedCharacterId === c.id && c.state === 'alive'){
+        ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(c.x, c.y + 2, 28, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawMage(c){
+      ctx.save();
+      const dead = c.state !== 'alive';
+      if (dead) ctx.globalAlpha = 0.45;
+      if (c.hitFlash > 0){ ctx.shadowColor = '#ff5555'; ctx.shadowBlur = 18; }
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y + 17, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
+      const aim = c.targetId ? findEnemyById(c.targetId) : null;
+      const angle = aim ? Math.atan2(aim.y - c.y, aim.x - c.x) : -0.2;
+      const bodyColor = c.job === 'frost_mage' ? '#7ecfff' : c.job === 'lightning_mage' ? '#f6d85b' : c.job === 'fire_mage' ? '#ef6a35' : '#6d4ec7';
+      const trim = c.job === 'frost_mage' ? '#f7ffff' : c.job === 'lightning_mage' ? '#6d4ec7' : c.job === 'fire_mage' ? '#ffd47a' : '#2d255e';
+      ctx.strokeStyle = dead ? '#777' : '#4d3a64'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(c.x - 5, c.y + 10); ctx.lineTo(c.x - 11, c.y + 22); ctx.moveTo(c.x + 5, c.y + 10); ctx.lineTo(c.x + 11, c.y + 22); ctx.stroke();
+      ctx.fillStyle = dead ? '#888' : bodyColor; roundedRect(ctx, c.x - 13, c.y - 5, 26, 27, 8); ctx.fill();
+      ctx.fillStyle = trim; ctx.fillRect(c.x - 14, c.y + 5, 28, 5);
+      ctx.fillStyle = '#f0c28c'; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3b2c50'; ctx.beginPath(); ctx.arc(c.x - 1, c.y - 22, 8, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(angle);
+      ctx.strokeStyle = '#6b5132'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(14, -14); ctx.lineTo(22, 18); ctx.stroke();
+      ctx.fillStyle = trim; ctx.beginPath(); ctx.arc(14, -15, c.job ? 6 : 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      if (c.attackAnim > 0){
+        ctx.strokeStyle = c.job === 'frost_mage' ? 'rgba(126,207,255,.62)' : c.job === 'lightning_mage' ? 'rgba(246,216,91,.62)' : c.job === 'fire_mage' ? 'rgba(239,106,53,.62)' : 'rgba(126,88,210,.52)';
+        ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y, 24 + c.attackAnim * 30, 0, Math.PI * 2); ctx.stroke();
+      }
+      drawHpBar(c.x - 24, c.y - 36, 48, 6, c.hp, c.maxHp, true);
+      if (state.selectedCharacterId === c.id && c.state === 'alive'){
+        ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y + 2, 28, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawArcher(c){
+      ctx.save();
+      const dead = c.state !== 'alive';
+      if (dead) ctx.globalAlpha = 0.45;
+      if (c.hitFlash > 0){
+        ctx.shadowColor = '#ff5555';
+        ctx.shadowBlur = 18;
+      }
+      // 그림자
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + 17, 17, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const aim = c.targetId ? findEnemyById(c.targetId) : null;
+      const angle = aim ? Math.atan2(aim.y - c.y, aim.x - c.x) : 0;
+      const pull = c.attackAnim > 0 ? 3 : 0;
+
+      // 다리
+      ctx.strokeStyle = dead ? '#676767' : '#5a432d';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 4, c.y + 10); ctx.lineTo(c.x - 10, c.y + 22);
+      ctx.moveTo(c.x + 4, c.y + 10); ctx.lineTo(c.x + 10, c.y + 22);
+      ctx.stroke();
+
+      // 몸통
+      const bodyColor = c.job === 'sharpshooter' ? '#2d3a6f' : c.job === 'rapid_archer' ? '#3d8f52' : c.job === 'mark_archer' ? '#9b2f3f' : '#3e6fd8';
+      const beltColor = c.job === 'sharpshooter' ? '#f1f0e8' : c.job === 'rapid_archer' ? '#7a4b2f' : c.job === 'mark_archer' ? '#17151c' : '#7a4b2f';
+      ctx.fillStyle = dead ? '#888' : bodyColor;
+      roundedRect(ctx, c.x - 10, c.y - 4, 20, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = dead ? '#aaa' : beltColor;
+      ctx.fillRect(c.x - 12, c.y + 3, 24, 5);
+      if (c.job === 'sharpshooter'){
+        ctx.fillStyle = 'rgba(255,255,255,.72)';
+        ctx.beginPath(); ctx.moveTo(c.x - 12, c.y - 2); ctx.lineTo(c.x + 4, c.y + 18); ctx.lineTo(c.x - 4, c.y + 18); ctx.closePath(); ctx.fill();
+      }
+
+      // 머리
+      ctx.fillStyle = dead ? '#999' : '#f0c28c';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - 15, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dead ? '#666' : '#4b3525';
+      ctx.beginPath();
+      ctx.arc(c.x - 2, c.y - 20, 8, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      // 활
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = dead ? '#777' : '#6d3f22';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(18, 0, c.job === 'sharpshooter' ? 21 : 16, -Math.PI/2, Math.PI/2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(18, c.job === 'sharpshooter' ? -21 : -16); ctx.lineTo(18 - pull, c.job === 'sharpshooter' ? 21 : 16);
+      ctx.stroke();
+      ctx.restore();
+
+      drawHpBar(c.x - 24, c.y - 36, 48, 6, c.hp, c.maxHp, true);
+
+      if (state.selectedCharacterId === c.id && c.state === 'alive'){
+        ctx.strokeStyle = '#ffd84d';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y + 2, 28, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawEnemy(e){
+      if (e.typeId === 'goblin_sword') drawSwordGoblin(e);
+      else if (e.typeId === 'goblin_shield') drawShieldGoblin(e);
+      else if (e.typeId === 'goblin_cavalry') drawCavalryGoblin(e);
+      else if (e.typeId === 'goblin_cart') drawGoblinCart(e);
+      else if (e.typeId === 'ogre_boss') drawOgreBoss(e);
+      else drawGoblinArcher(e);
+      if (e.mark) drawMarkIcon(e);
+      if (e.slow) drawSlowIcon(e);
+      if (e.burn) drawBurnIcon(e);
+      if (e.hp < e.maxHp){
+        const w = e.typeId === 'ogre_boss' ? 96 : (e.typeId === 'goblin_cart' ? 62 : (e.typeId === 'goblin_shield' ? 48 : 36));
+        drawHpBar(e.x - w / 2, e.y - e.radius - 16, w, 5, e.hp, e.maxHp, false);
+      }
+    }
+
+
+    function drawOgreBoss(e){
+      const s = e.visualScale || 1;
+      ctx.save();
+      if (e.hitFlash > 0){
+        ctx.shadowColor = '#fff4a8';
+        ctx.shadowBlur = 24;
+      }
+      // 거대한 그림자
+      ctx.fillStyle = 'rgba(0,0,0,.30)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 34 * s, 47 * s, 15 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 등 지게
+      ctx.save();
+      ctx.translate(e.x - 8 * s, e.y - 38 * s);
+      ctx.fillStyle = '#7a5132';
+      roundedRect(ctx, -30 * s, -13 * s, 60 * s, 28 * s, 6 * s);
+      ctx.fill();
+      ctx.strokeStyle = '#4f3422';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,222,154,.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-24 * s, 0); ctx.lineTo(24 * s, 0);
+      ctx.moveTo(-10 * s, -13 * s); ctx.lineTo(-10 * s, 15 * s);
+      ctx.moveTo(10 * s, -13 * s); ctx.lineTo(10 * s, 15 * s);
+      ctx.stroke();
+      // 탑승 아처 고블린 2마리
+      for (const ox of [-15, 14]){
+        ctx.fillStyle = '#72b650';
+        ctx.beginPath(); ctx.arc(ox * s, -17 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f3e36c';
+        ctx.beginPath(); ctx.arc((ox + 3) * s, -19 * s, 1.6 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#5b3b27';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo((ox - 8) * s, -12 * s); ctx.lineTo((ox + 8) * s, -9 * s); ctx.stroke();
+      }
+      ctx.restore();
+
+      // 팔
+      const swing = e.attackAnim > 0 ? 8 * s : 0;
+      ctx.strokeStyle = '#4b5d35';
+      ctx.lineWidth = 13 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(e.x - 26 * s, e.y - 6 * s); ctx.lineTo(e.x - 45 * s, e.y + 20 * s + swing); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(e.x + 26 * s, e.y - 6 * s); ctx.lineTo(e.x + 45 * s, e.y + 18 * s - swing); ctx.stroke();
+
+      // 몸통
+      ctx.fillStyle = '#5f7040';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 6 * s, 34 * s, 42 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#334024';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = '#7d6b4a';
+      ctx.beginPath();
+      ctx.ellipse(e.x + 3 * s, e.y + 13 * s, 18 * s, 24 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 머리
+      ctx.fillStyle = '#6f844b';
+      ctx.beginPath(); ctx.arc(e.x + 2 * s, e.y - 39 * s, 22 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f3e36c';
+      ctx.beginPath(); ctx.arc(e.x + 10 * s, e.y - 43 * s, 3 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#2f371f';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(e.x - 8 * s, e.y - 31 * s); ctx.lineTo(e.x + 15 * s, e.y - 29 * s); ctx.stroke();
+
+      // 보스 라벨
+      ctx.font = '900 11px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(38,49,63,.92)';
+      roundedRect(ctx, e.x - 32 * s, e.y - 81 * s, 64 * s, 17 * s, 8 * s);
+      ctx.fill();
+      ctx.fillStyle = '#ffe08a';
+      ctx.fillText('BOSS', e.x, e.y - 68 * s);
+      ctx.restore();
+    }
+
+    function drawGoblinCart(e){
+      const s = e.visualScale || 1;
+      ctx.save();
+      if (e.hitFlash > 0){
+        ctx.shadowColor = '#fff4a8';
+        ctx.shadowBlur = 16;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.24)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 19 * s, 31 * s, 10 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 목제 마차 본체
+      ctx.fillStyle = '#7a5132';
+      roundedRect(ctx, e.x - 28 * s, e.y - 13 * s, 56 * s, 30 * s, 7 * s);
+      ctx.fill();
+      ctx.strokeStyle = '#4f3422';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,222,154,.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(e.x - 23 * s, e.y - 3 * s);
+      ctx.lineTo(e.x + 23 * s, e.y - 3 * s);
+      ctx.moveTo(e.x - 16 * s, e.y - 12 * s);
+      ctx.lineTo(e.x - 16 * s, e.y + 16 * s);
+      ctx.moveTo(e.x + 14 * s, e.y - 12 * s);
+      ctx.lineTo(e.x + 14 * s, e.y + 16 * s);
+      ctx.stroke();
+
+      // 바퀴
+      ctx.fillStyle = '#2f2a25';
+      ctx.beginPath(); ctx.arc(e.x - 19 * s, e.y + 17 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(e.x + 20 * s, e.y + 17 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#8e724f';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(e.x - 19 * s, e.y + 17 * s, 4 * s, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(e.x + 20 * s, e.y + 17 * s, 4 * s, 0, Math.PI * 2); ctx.stroke();
+
+      // 탑승 고블린 머리 2개
+      ctx.fillStyle = '#73b84c';
+      ctx.beginPath(); ctx.arc(e.x - 11 * s, e.y - 20 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(e.x + 12 * s, e.y - 19 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f3e36c';
+      ctx.beginPath(); ctx.arc(e.x - 8 * s, e.y - 22 * s, 1.8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(e.x + 15 * s, e.y - 21 * s, 1.6 * s, 0, Math.PI * 2); ctx.fill();
+
+      // 끌고 가는 줄/전면부
+      ctx.strokeStyle = '#5d422a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(e.x + 27 * s, e.y - 2 * s);
+      ctx.lineTo(e.x + 42 * s, e.y + 4 * s);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawShieldGoblin(e){
+      const s = e.visualScale || 1;
+      ctx.save();
+      if (e.hitFlash > 0){
+        ctx.shadowColor = '#fff4a8';
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 17 * s, 20 * s, 8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 몸통: 기존 고블린보다 조금 크고 탁한 초록
+      ctx.fillStyle = '#4f7b42';
+      roundedRect(ctx, e.x - 15 * s, e.y - 5 * s, 30 * s, 32 * s, 8 * s);
+      ctx.fill();
+      // 방패: 몹이 겹쳐도 방패병임을 알아보기 위한 밝은 전면 실루엣
+      ctx.fillStyle = '#b7a86a';
+      roundedRect(ctx, e.x - 27 * s, e.y - 10 * s, 17 * s, 30 * s, 5 * s);
+      ctx.fill();
+      ctx.strokeStyle = '#574923';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#6ea650';
+      ctx.beginPath();
+      ctx.arc(e.x + 3 * s, e.y - 18 * s, 12 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f3e36c';
+      ctx.beginPath();
+      ctx.arc(e.x + 7 * s, e.y - 21 * s, 2 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCavalryGoblin(e){
+      const s = e.visualScale || 1;
+      ctx.save();
+      if (e.hitFlash > 0){
+        ctx.shadowColor = '#fff4a8';
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.20)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 15 * s, 22 * s, 7 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 탈것
+      ctx.fillStyle = '#8c6b3f';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 6 * s, 21 * s, 10 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d0a466';
+      ctx.beginPath();
+      ctx.arc(e.x + 16 * s, e.y + 1 * s, 7 * s, 0, Math.PI * 2);
+      ctx.fill();
+      // 고블린 기수
+      ctx.fillStyle = '#a6c94b';
+      ctx.beginPath();
+      ctx.arc(e.x - 4 * s, e.y - 11 * s, 10 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f3e36c';
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - 13 * s, 2 * s, 0, Math.PI * 2);
+      ctx.fill();
+      // 작은 깃발
+      ctx.fillStyle = '#f6d85b';
+      ctx.beginPath();
+      ctx.moveTo(e.x + 4 * s, e.y - 25 * s);
+      ctx.lineTo(e.x + 20 * s, e.y - 18 * s);
+      ctx.lineTo(e.x + 4 * s, e.y - 13 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#5a4428';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(e.x + 4 * s, e.y - 25 * s);
+      ctx.lineTo(e.x + 4 * s, e.y - 5 * s);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawGoblinBase(e, bodyColor){
+      ctx.save();
+      if (e.hitFlash > 0){
+        ctx.shadowColor = '#fff4a8';
+        ctx.shadowBlur = 14;
+      }
+      const s = e.visualScale;
+      ctx.fillStyle = 'rgba(0,0,0,.20)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 13 * s, 14 * s, 6 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 귀
+      ctx.fillStyle = '#5fa845';
+      ctx.beginPath();
+      ctx.moveTo(e.x - 9*s, e.y - 13*s); ctx.lineTo(e.x - 22*s, e.y - 17*s); ctx.lineTo(e.x - 10*s, e.y - 5*s); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(e.x + 9*s, e.y - 13*s); ctx.lineTo(e.x + 22*s, e.y - 17*s); ctx.lineTo(e.x + 10*s, e.y - 5*s); ctx.fill();
+
+      // 머리
+      ctx.fillStyle = '#69b34c';
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - 10*s, 11*s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f3e36c';
+      ctx.beginPath();
+      ctx.arc(e.x + 4*s, e.y - 12*s, 2*s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 몸
+      ctx.fillStyle = bodyColor;
+      roundedRect(ctx, e.x - 10*s, e.y, 20*s, 20*s, 5*s);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSwordGoblin(e){
+      drawGoblinBase(e, '#7b5938');
+      const s = e.visualScale;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const swing = e.attackAnim > 0 ? -0.65 : -0.15;
+      ctx.rotate(swing);
+      ctx.strokeStyle = '#c9ced6';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath();
+      ctx.moveTo(10*s, 8*s); ctx.lineTo(25*s, -2*s);
+      ctx.stroke();
+      ctx.strokeStyle = '#69543c';
+      ctx.lineWidth = 3 * s;
+      ctx.beginPath();
+      ctx.moveTo(7*s, 10*s); ctx.lineTo(12*s, 7*s);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawGoblinArcher(e){
+      drawGoblinBase(e, '#364050');
+      const s = e.visualScale;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const target = e.targetId ? (findCharacterById(e.targetId) || findSummonById(e.targetId)) : null;
+      const angle = target ? Math.atan2(target.y - e.y, target.x - e.x) : 0;
+      ctx.rotate(angle);
+      ctx.strokeStyle = '#4a2f1e';
+      ctx.lineWidth = 2.5 * s;
+      ctx.beginPath();
+      ctx.arc(14*s, 0, 12*s, -Math.PI/2, Math.PI/2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,240,220,.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(14*s, -12*s); ctx.lineTo(14*s, 12*s);
+      ctx.stroke();
+      ctx.restore();
+      // 화살통
+      ctx.save();
+      ctx.strokeStyle = '#2d241c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(e.x - 10*s, e.y + 4*s); ctx.lineTo(e.x - 17*s, e.y + 18*s);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawMarkIcon(e){
+      ctx.save();
+      ctx.translate(e.x, e.y - e.radius - 25);
+      ctx.strokeStyle = '#ff3f57';
+      ctx.fillStyle = 'rgba(255,63,87,.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -8); ctx.lineTo(8, 0); ctx.lineTo(0, 8); ctx.lineTo(-8, 0); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-12,0); ctx.lineTo(-5,0); ctx.moveTo(5,0); ctx.lineTo(12,0);
+      ctx.moveTo(0,-12); ctx.lineTo(0,-5); ctx.moveTo(0,5); ctx.lineTo(0,12);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSlowIcon(e){
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      ctx.strokeStyle = '#9eeaff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + e.radius + 4, e.radius + 4, 4, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawBurnIcon(e){
+      ctx.save();
+      ctx.translate(e.x + e.radius + 7, e.y - e.radius - 9);
+      ctx.fillStyle = '#ff7b2c';
+      ctx.beginPath(); ctx.moveTo(0,-8); ctx.quadraticCurveTo(8,-1,1,8); ctx.quadraticCurveTo(-5,3,0,-8); ctx.fill();
+      ctx.fillStyle = '#ffd47a'; ctx.beginPath(); ctx.arc(1,2,3,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHpBar(x, y, w, h, hp, maxHp, isCharacter){
+      const ratio = clamp(hp / maxHp, 0, 1);
+      ctx.save();
+      ctx.fillStyle = 'rgba(35,35,35,.72)';
+      roundedRect(ctx, x, y, w, h, h/2);
+      ctx.fill();
+      ctx.fillStyle = ratio <= 0.3 ? '#e64d46' : (isCharacter ? '#54d66d' : '#79cf52');
+      roundedRect(ctx, x + 1, y + 1, (w - 2) * ratio, h - 2, h/2);
+      ctx.fill();
+      if (isCharacter){
+        ctx.strokeStyle = 'rgba(255,255,255,.75)';
+        ctx.lineWidth = 1;
+        roundedRect(ctx, x, y, w, h, h/2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawFireZones(){
+      ctx.save();
+      for (const z of state.fireZones){
+        const t = clamp(1 - z.age / z.duration, 0, 1);
+        const r = z.radius * (0.92 + 0.08 * Math.sin(z.age * 12));
+        const g = ctx.createRadialGradient(z.x, z.y, 0, z.x, z.y, r);
+        g.addColorStop(0, `rgba(255,154,50,${0.34 * t})`);
+        g.addColorStop(0.55, `rgba(218,69,25,${0.24 * t})`);
+        g.addColorStop(1, `rgba(120,30,10,0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(z.x, z.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawMines(){
+      ctx.save();
+      for (const m of state.mines){
+        const pulse = 0.5 + 0.5 * Math.sin(m.age * 5);
+        ctx.fillStyle = '#202020';
+        ctx.strokeStyle = `rgba(240,191,63,${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(m.x, m.y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f0bf3f';
+        ctx.fillRect(m.x - 2, m.y - 2, 4, 4);
+      }
+      ctx.restore();
+    }
+
+    function drawExplosions(){
+      ctx.save();
+      for (const ex of state.explosions){
+        const t = clamp(ex.age / ex.duration, 0, 1);
+        const alpha = 1 - t;
+        const radius = ex.radius * (0.35 + t * 0.9);
+        ctx.fillStyle = ex.style === 'fire' ? `rgba(255,85,30,${0.30*alpha})` : `rgba(255,170,65,${0.32*alpha})`;
+        ctx.strokeStyle = ex.style === 'heavy' ? `rgba(75,55,45,${0.65*alpha})` : `rgba(255,225,120,${0.55*alpha})`;
+        ctx.lineWidth = ex.style === 'heavy' ? 8 : 5;
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawProjectiles(){
+      for (const p of state.projectiles){
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+
+        // 투사체 공통 가시성 보강: 밝은 외곽선/잔상/글로우를 먼저 그려 도로와 몹 위에서도 잘 보이게 한다.
+        const projectileHalo = (p.type === 'enemy_arrow' || p.type === 'ogre_arrow') ? 'rgba(255,80,70,.80)'
+          : p.type === 'heal_orb' ? 'rgba(220,255,255,.85)'
+          : p.type === 'magic' ? 'rgba(255,255,255,.82)'
+          : p.type === 'bomb' || p.type === 'fire_bomb' ? 'rgba(255,220,120,.78)'
+          : 'rgba(255,245,205,.82)';
+        ctx.lineCap = 'round';
+        ctx.shadowColor = projectileHalo;
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = projectileHalo;
+        ctx.lineWidth = p.type === 'bomb' || p.type === 'fire_bomb' ? 4 : 3;
+        ctx.beginPath();
+        ctx.moveTo(-22, 0);
+        ctx.lineTo(10, 0);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        if (p.type === 'bomb' || p.type === 'fire_bomb'){
+          ctx.rotate(-p.angle);
+          ctx.fillStyle = p.type === 'fire_bomb' ? '#d65822' : (p.style === 'heavy_bomber' ? '#24211f' : '#3a3027');
+          ctx.strokeStyle = p.type === 'fire_bomb' ? '#ffce6a' : '#ffb347';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, p.style === 'heavy_bomber' ? 8 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fff0a8';
+          ctx.beginPath(); ctx.arc(-4, -5, 2, 0, Math.PI * 2); ctx.fill();
+        } else if (p.type === 'heal_orb'){
+          ctx.rotate(-p.angle);
+          ctx.fillStyle = '#d9fbff';
+          ctx.strokeStyle = '#ffd76b';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-4,0); ctx.lineTo(4,0); ctx.moveTo(0,-4); ctx.lineTo(0,4); ctx.stroke();
+        } else if (p.type === 'magic'){
+          ctx.rotate(-p.angle);
+          const fill = p.element === 'ice' ? '#9eeaff' : p.element === 'lightning' ? '#f6d85b' : p.element === 'fire' ? '#ff7b2c' : '#b18cff';
+          const stroke = p.element === 'ice' ? '#eaffff' : p.element === 'lightning' ? '#7e58d2' : p.element === 'fire' ? '#ffd47a' : '#ffffff';
+          ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.stroke();
+        } else if (p.type === 'fallen_bolt'){
+          ctx.strokeStyle = '#8b1e3f';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(-12,0); ctx.lineTo(14,0); ctx.stroke();
+          ctx.fillStyle = '#d23c66';
+          ctx.beginPath(); ctx.arc(15, 0, 5, 0, Math.PI * 2); ctx.fill();
+        } else if (p.type === 'player_arrow'){
+          if (p.style === 'sharpshooter'){
+            ctx.strokeStyle = '#dfe7ff';
+            ctx.lineWidth = 7;
+            ctx.beginPath(); ctx.moveTo(-19,0); ctx.lineTo(22,0); ctx.stroke();
+            ctx.strokeStyle = '#2d3a6f';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(-17,0); ctx.lineTo(20,0); ctx.stroke();
+            ctx.fillStyle = '#dfe7ff';
+            ctx.beginPath(); ctx.moveTo(21,0); ctx.lineTo(9,-7); ctx.lineTo(9,7); ctx.closePath(); ctx.fill();
+          } else if (p.style === 'rapid_archer'){
+            ctx.strokeStyle = '#e7ffd8';
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(-11,0); ctx.lineTo(16,0); ctx.stroke();
+            ctx.strokeStyle = '#3d8f52';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-9,0); ctx.lineTo(15,0); ctx.stroke();
+            ctx.fillStyle = '#bdf2aa';
+            ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(7,-3); ctx.lineTo(7,3); ctx.closePath(); ctx.fill();
+          } else if (p.style === 'mark_archer'){
+            ctx.strokeStyle = '#ffd4dc';
+            ctx.lineWidth = 5.5;
+            ctx.beginPath(); ctx.moveTo(-13,0); ctx.lineTo(18,0); ctx.stroke();
+            ctx.strokeStyle = '#9b2f3f';
+            ctx.lineWidth = 2.7;
+            ctx.beginPath(); ctx.moveTo(-11,0); ctx.lineTo(16,0); ctx.stroke();
+            ctx.fillStyle = '#ff6f82';
+            ctx.beginPath(); ctx.moveTo(16,0); ctx.lineTo(7,-5); ctx.lineTo(7,5); ctx.closePath(); ctx.fill();
+          } else {
+            ctx.strokeStyle = '#fff1bb';
+            ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(-13,0); ctx.lineTo(16,0); ctx.stroke();
+            ctx.strokeStyle = '#5a3824';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(-11,0); ctx.lineTo(14,0); ctx.stroke();
+            ctx.fillStyle = '#e9e2c0';
+            ctx.beginPath(); ctx.moveTo(13,0); ctx.lineTo(6,-4); ctx.lineTo(6,4); ctx.closePath(); ctx.fill();
+          }
+        } else {
+          ctx.strokeStyle = (p.type === 'enemy_arrow' || p.type === 'ogre_arrow') ? '#ffd1b6' : '#fff1bb';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath(); ctx.moveTo(-11,0); ctx.lineTo(13,0); ctx.stroke();
+          ctx.strokeStyle = (p.type === 'enemy_arrow' || p.type === 'ogre_arrow') ? '#6b2a1f' : '#2f251b';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(-9,0); ctx.lineTo(11,0); ctx.stroke();
+          ctx.fillStyle = '#4b3a29';
+          ctx.beginPath(); ctx.moveTo(11,0); ctx.lineTo(5,-3); ctx.lineTo(5,3); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawLightningEffects(){
+      ctx.save();
+      for (const fx of state.lightningEffects){
+        const alpha = clamp(1 - fx.age / fx.duration, 0, 1);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#f6d85b'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(fx.x1, fx.y1);
+        const midX = (fx.x1 + fx.x2) / 2 + rand(-7, 7);
+        const midY = (fx.y1 + fx.y2) / 2 + rand(-7, 7);
+        ctx.lineTo(midX, midY); ctx.lineTo(fx.x2, fx.y2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(fx.x1, fx.y1); ctx.lineTo(fx.x2, fx.y2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawParticles(){
+      ctx.save();
+      for (const p of state.particles){
+        const alpha = clamp(p.life / p.maxLife, 0, 1);
+        ctx.globalAlpha = alpha;
+        if (p.type === 'text'){
+          ctx.fillStyle = p.color;
+          ctx.font = '900 18px Pretendard, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(p.text, p.x, p.y);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function roundedRect(ctx, x, y, w, h, r){
+      const rr = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function loop(t){
+      const rawDt = Math.min(0.05, (t - lastTime) / 1000 || 0);
+      lastTime = t;
+      update(rawDt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function canvasPoint(evt){
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: (evt.clientX - rect.left) * scaleX,
+        y: (evt.clientY - rect.top) * scaleY,
+      };
+    }
+
+    canvas.addEventListener('click', (evt) => {
+      if (state.gameOver || state.victory || state.pauseReason === 'promotion') return;
+      const p = canvasPoint(evt);
+      // 배치된 캐릭터 선택
+      let clickedChar = null;
+      for (const c of state.characters){
+        if (Math.hypot(c.x - p.x, c.y - p.y) <= 30){ clickedChar = c; break; }
+      }
+      if (clickedChar){
+        state.selectedCharacterId = clickedChar.id;
+        updateUi();
+        return;
+      }
+      // 빈 슬롯에 배치
+      let clickedSlot = null;
+      for (const slot of archerSlots){
+        if (Math.hypot(slot.x - p.x, slot.y - p.y) <= GAME.slotRadius + 4){ clickedSlot = slot; break; }
+      }
+      if (clickedSlot) placeCharacter(clickedSlot);
+    });
+
+    document.getElementById('archerCard').addEventListener('click', () => setSelectedBuildType('archer'));
+    document.getElementById('clericCard').addEventListener('click', () => setSelectedBuildType('cleric'));
+    document.getElementById('bomberCard').addEventListener('click', () => setSelectedBuildType('bomber'));
+    document.getElementById('captainCard').addEventListener('click', () => setSelectedBuildType('captain'));
+    document.getElementById('mageCard').addEventListener('click', () => setSelectedBuildType('mage'));
+
+    ui.selectedPanel.addEventListener('pointerdown', (evt) => {
+      const button = evt.target.closest('button');
+      if (!button || !ui.selectedPanel.contains(button) || button.disabled) return;
+      evt.preventDefault();
+      const c = findCharacterById(state.selectedCharacterId);
+      if (button.id === 'upgradeBtn') upgradeSelectedCharacter();
+      if (button.id === 'promoteBtn') openPromotionCards(c);
+      if (button.id === 'sellBtn') sellSelectedCharacter();
+    });
+
+    ui.promotionOverlay.addEventListener('click', (evt) => {
+      const btn = evt.target.closest('.choosePromoBtn');
+      if (!btn) return;
+      choosePromotion(btn.dataset.promo);
+    });
+
+    ui.pauseBtn.addEventListener('click', () => {
+      if (state.gameOver || state.victory || state.pauseReason === 'promotion') return;
+      state.running = !state.running;
+      ui.pauseBtn.textContent = state.running ? '일시정지' : '재개';
+      if (state.running){ lastTime = performance.now(); ui.message.style.display = 'none'; }
+      else showMessage('일시정지');
+    });
+    ui.speedBtn.addEventListener('click', () => {
+      state.speed = state.speed === 1 ? 2 : 1;
+      ui.speedBtn.textContent = state.speed === 1 ? '2배속: OFF' : '2배속: ON';
+      if (state.adminSpeed5) showBanner('관리자 5배속이 우선 적용 중입니다.');
+      updateUi();
+    });
+    if (ui.adminSpeed5Btn){
+      ui.adminSpeed5Btn.addEventListener('click', () => {
+        state.adminSpeed5 = !state.adminSpeed5;
+        showBanner(state.adminSpeed5 ? '관리자 테스트 5배속 ON' : '관리자 테스트 5배속 OFF');
+        updateUi();
+      });
+    }
+    ui.restartBtn.addEventListener('click', resetGame);
+
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
